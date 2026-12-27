@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>IconContainer</title>
+<meta name="claude:search" content="IconContainer, a 3D icon library on an endless canvas. Drag or scroll in any direction, search or pick a category, open an icon for its details and credit. Editors get a built-in CMS for icons, categories and requests. Cream background, translucent pill buttons.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css"></head><body>
+<main id="stage" tabindex="0" aria-label="Icon canvas. Drag, scroll or use the arrow keys to move. Pinch, or press plus and minus, to zoom."><div id="world"></div></main>
+<div id="top">
+ <div class="left">
+  <label class="search"><input id="q" type="search" autocomplete="off" aria-label="Search icons" placeholder="Search icons"><button id="shareq" hidden aria-label="Copy a link to this category"></button></label>
+  <button id="request" class="glass"></button>
+  <button id="results" class="glass" hidden></button>
+ </div>
+ <nav id="pills" aria-label="Categories"></nav>
+ <button id="burger" class="glass" aria-label="Open menu"></button>
+</div>
+<div id="bottom"><button id="discover" class="glass big">discover more</button><button id="dlall" class="glass big" hidden>download all</button></div>
+<div id="zoom" role="group" aria-label="Zoom"><button id="zin" aria-label="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button><button id="zpct" aria-label="Reset zoom">90%</button><button id="zout" aria-label="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button></div>
+<p id="credit" hidden></p>
+<button id="cmsbtn" class="glass" hidden>Open CMS</button>
+<div id="empty" hidden><h2>No icon matches that search</h2><p>Request an icon that isn’t in the collection yet.</p><button class="black" id="emptyreq">Request an icon</button></div>
+<p id="note" hidden></p>
+<article id="detail" hidden></article>
+<section id="cms" hidden></section>
+<dialog id="modal"></dialog><dialog id="sheet"></dialog><dialog id="editor"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script><script src="cms.js"></script>
+</body></html>

@@ -1,0 +1,141 @@
+{
+  "things": [
+    {
+      "id": "lighthouse",
+      "name": "Lighthouse",
+      "slug": "lighthouse",
+      "image": "",
+      "cats": [
+        "travel"
+      ],
+      "tags": [
+        "coast",
+        "tower"
+      ],
+      "description": "A red and cream striped lighthouse on a small rocky base, with its lamp lit.",
+      "date": "2026-12-27",
+      "status": "live",
+      "order": 0,
+      "source": "https://www.thiings.co/things/lighthouse"
+    },
+    {
+      "id": "camera",
+      "name": "Camera",
+      "slug": "camera",
+      "image": "",
+      "cats": [
+        "everyday"
+      ],
+      "tags": [
+        "photo",
+        "lens"
+      ],
+      "description": "A dark grey compact camera with a large blue lens and a small viewfinder window.",
+      "date": "2026-12-27",
+      "status": "live",
+      "order": 1,
+      "source": "https://www.thiings.co/things/emoji-1f4f7"
+    },
+    {
+      "id": "microscope",
+      "name": "Microscope",
+      "slug": "microscope",
+      "image": "",
+      "cats": [
+        "science"
+      ],
+      "tags": [
+        "lab",
+        "research"
+      ],
+      "description": "A white lab microscope with a black stage and a tilted eyepiece.",
+      "date": "2026-12-27",
+      "status": "live",
+      "order": 2,
+      "source": "https://www.thiings.co/things/microscope"
+    },
+    {
+      "id": "toolbox",
+      "name": "Toolbox",
+      "slug": "toolbox",
+      "image": "",
+      "cats": [
+        "work"
+      ],
+      "tags": [
+        "tools",
+        "repair"
+      ],
+      "description": "An open red toolbox holding a screwdriver, a wrench and a hammer.",
+      "date": "2026-12-27",
+      "status": "live",
+      "order": 3,
+      "source": "https://www.thiings.co/things/toolbox"
+    }
+  ],
+  "categories": [
+    {
+      "id": "vehicles",
+      "name": "Vehicles & Transport",
+      "pill": "vehicles",
+      "pinned": true,
+      "order": 0
+    },
+    {
+      "id": "fashion",
+      "name": "Fashion & Style",
+      "pill": "fashion",
+      "pinned": true,
+      "order": 1
+    },
+    {
+      "id": "work",
+      "name": "Work & Industry",
+      "pill": "work",
+      "pinned": true,
+      "order": 2
+    },
+    {
+      "id": "professions",
+      "name": "Professions",
+      "pill": "professions",
+      "pinned": false,
+      "order": 3
+    },
+    {
+      "id": "health",
+      "name": "Health & Wellness",
+      "pill": "health",
+      "pinned": false,
+      "order": 4
+    },
+    {
+      "id": "science",
+      "name": "Space & Science",
+      "pill": "science",
+      "pinned": false,
+      "order": 5
+    },
+    {
+      "id": "garden",
+      "name": "Nature & Garden",
+      "pill": "garden",
+      "pinned": false,
+      "order": 6
+    },
+    {
+      "id": "everyday",
+      "name": "Everyday Life",
+      "pill": "everyday",
+      "pinned": false,
+      "order": 7
+    },
+    {
+      "id": "travel",
+      "name": "Travel & Places",
+      "pill": "travel",
+      "pinned": true,
+      "order": 8
+    }
+  ]
+}
