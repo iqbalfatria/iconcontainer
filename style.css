@@ -76,10 +76,44 @@ form{display:grid;gap:16px}.f{display:grid;gap:6px;font-size:14px;font-weight:50
 .drop{display:flex;gap:16px;align-items:center;border:1px dashed #a1a1aa;border-radius:14px;padding:12px;cursor:pointer}.drop.over{background:#f4f4f5}.drop img{width:96px;height:96px;object-fit:contain;background:var(--bg);border-radius:10px}.drop input{position:absolute;opacity:0;width:1px;height:1px}.drop:focus-within{outline:2px solid #0a0a0a}
 .chk{display:grid;grid-template-columns:1fr 1fr;gap:4px;font-weight:400}.chk label{display:flex;gap:8px;align-items:center;min-height:36px}.chk input{width:18px;height:18px;min-height:0;accent-color:#000}
 .del{color:#b91c1c;font-weight:500;height:44px;margin-right:auto}
+/* Admin authentication */
+#cms.auth-mode{display:flex;align-items:center;justify-content:center;background:var(--bg);overflow:auto;padding:24px}
+.auth-wrap{width:100%;max-width:440px;margin:auto}
+.auth-card{background:#fff;border:1px solid var(--line);border-radius:20px;padding:32px;box-shadow:0 12px 36px rgb(0 0 0/.06);display:grid;gap:16px}
+.auth-center{text-align:center;justify-items:center}
+.auth-icon{width:48px;height:48px;border-radius:14px;background:#0a0a0a;color:#fff;display:grid;place-items:center}
+.auth-icon svg{width:22px;height:22px}
+.auth-icon.warn{background:#b91c1c}
+.auth-card h1{font-size:24px;line-height:1.2;letter-spacing:-.02em}
+.auth-sub{color:var(--mute);font-size:14px;line-height:1.5}
+.auth-steps{margin:0;padding-left:20px;display:grid;gap:8px;font-size:14px;line-height:1.5;color:#27272a}
+.auth-steps code,.uid-box code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;background:#f4f4f5;padding:1px 6px;border-radius:6px}
+.pw-wrap{position:relative;display:flex;align-items:center}
+.pw-wrap input{padding-right:44px}
+.pw-toggle{position:absolute;right:6px;width:34px;height:34px;display:grid;place-items:center;border-radius:8px;color:var(--mute)}
+.pw-toggle:hover{background:#f4f4f5;color:var(--ink)}
+.auth-submit{width:100%;height:44px;font-size:15px}
+.okmsg{color:#15803d;font-size:14px}
+.auth-actions{display:flex;flex-wrap:wrap;gap:10px}
+.auth-actions .black{height:44px}
+.auth-links{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:4px;border-top:1px solid #f0f0f1}
+.link-btn{font-size:13px;font-weight:500;color:var(--mute);padding:6px 0}
+.link-btn:hover{color:var(--ink);text-decoration:underline}
+.uid-box{background:#fafafa;border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:8px;font-size:13px}
+.uid-box>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.uid-box code{flex:1;padding:6px 8px;word-break:break-all}
+.uid-box small{color:var(--mute);line-height:1.45}
+.cms-actions{display:flex;align-items:center;gap:8px}
+.cms-user{color:var(--mute);font-size:13px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.btn-sm{height:34px;padding:0 12px;font-size:13px}
+.req-acts{display:flex;align-items:center;gap:8px;justify-content:flex-end}
+.del-sm{color:#b91c1c;font-size:13px;font-weight:500;padding:6px 8px;border-radius:8px}.del-sm:hover{background:#fef2f2}
+.seed-box{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#fafafa;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:14px;font-size:13px}
 @media(max-width:1000px){#pills,#request{display:none}#burger{display:inline-flex}}
 @media(max-width:760px){.search input{font-size:16px}.search{width:226px}#results{position:fixed;top:70px;left:16px}
 #cmsbtn{bottom:76px}#credit{bottom:80px;right:12px}#zoom{bottom:128px;right:12px}
 .hero{display:block;min-height:0}.hero>img{display:block;width:74%;margin:72px auto 0}.info{padding:32px}.info h1{margin:16px 0 28px}.info p{font-size:16px;line-height:24px}.tools{top:16px;right:16px}
 .grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.rel{padding:16px 16px 64px}.cats{grid-template-columns:1fr 1fr;gap:10px}.db{padding:20px}
+.cms-user{display:none}.auth-card{padding:24px}
 #cms{grid-template:56px auto 1fr/minmax(0,1fr)}.side{flex-direction:row;border:0;border-bottom:1px solid var(--line);padding:8px;overflow:auto}.side button{gap:8px;flex:none}.pane{padding:12px}.hm{display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

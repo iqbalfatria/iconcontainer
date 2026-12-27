@@ -6,9 +6,10 @@ const I=Object.fromEntries(Object.entries({
  say:'<path d="M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>',flag:'<path d="M4 22V3h15l-3 6 3 6H4"/>',grid:'<path d="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z"/>',wand:'<path d="m3 21 12-12M15 4V2M15 14v-2M8 9h2M20 9h2M18 12l1 1M18 6l1-1"/>',ext:'<path d="M7 17 17 7M8 7h9v9"/>'
 }).map(([k,v])=>[k,`<svg viewBox="0 0 24 24" aria-hidden="true">${v}</svg>`]));
 const PIN=['#98FB98','#87CEEB','#DDA0DD','#FF9F9F','#C7E36B'];
-const S={things:[],cats:[],requests:[],q:'',cat:'all',list:[],ready:false}; let db=null,user=null,assets=null,downloads=null,canEdit=false;
+const S={things:[],cats:[],requests:[],q:'',cat:'all',list:[],ready:false}; let db=null,user=null,assets=null,downloads=null,canEdit=false,backendMode='static',authApi=null,authUser=null,authReady=false;
 const live=()=>S.things.filter(t=>t.status==='live');
-const src=t=>/^img\/[\w-]+\.png$/.test(t.image||'')?t.image:/^[\w-]+$/.test(t.image||'')?'/_blob/'+t.image:'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><rect x="1" y="1" width="7" height="7" rx="1.5" fill="#e4e2dd"/></svg>');
+const isFbUrl=u=>/^https:\/\/(firebasestorage\.googleapis\.com|[\w.-]+\.firebasestorage\.app)\/[^\s"'<>]+$/.test(u||'');
+const src=t=>/^img\/[\w-]+\.png$/.test(t.image||'')?t.image:isFbUrl(t.image)?t.image:/^[\w-]+$/.test(t.image||'')?'/_blob/'+t.image:'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><rect x="1" y="1" width="7" height="7" rx="1.5" fill="#e4e2dd"/></svg>');
 const srcUrl=t=>/^https:\/\/[^\s"'<>]+$/.test(t.source||'')?t.source:'',srcName=t=>new URL(srcUrl(t)).hostname.replace(/^www\./,'');
 const own=()=>live().filter(t=>!srcUrl(t)); // icons from another collection carry a credit and are never offered for download
 const used=c=>live().some(t=>(t.cats||[]).includes(c.id));
@@ -97,9 +98,12 @@ function discover(){const n=live().length,mob=innerWidth<=1000;show($('#sheet'),
  $('#sheet .db').onclick=e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;$('#sheet').close();({cats:allCats,latest:()=>setCat('latest','latest'),req:()=>ask('request'),dl:zip,cms:()=>go('cms')})[a]()}}
 function ask(kind,t){const rep=kind==='report';show($('#modal'),head(rep?'Report this image':'Request an icon')+`<div class="db"><form><label class="f">${rep?`What is wrong with “${esc(t.name)}”?`:'What should the icon show?'}<textarea id="reqtext" maxlength="500" required>${rep?'':esc(S.cat==='all'?S.q:'')}</textarea></label><p class="err" hidden></p><div><button class="black">Send</button></div></form></div>`);
  $('#modal form').onsubmit=async e=>{e.preventDefault();const v=$('#reqtext').value.trim(),b=e.target.querySelector('.black'),er=$('#modal .err');if(!v)return;b.disabled=true;er.hidden=true;
-  try{const uid=db&&await user?.id?.();if(!uid)throw 0;const ref=db.doc('requests/'+uid),was=(await ref.get()).data()?.items||[]; // one document per person; only editors read them all
-   await ref.set({items:[...was.slice(-199),{kind,text:v,icon:t?.slug||'',at:new Date().toISOString(),done:false}]});$('#modal').close();toast(rep?'Report sent':'Request sent')}
-  catch{er.textContent='This could not be sent. Your account may only have view access to this page.';er.hidden=false;b.disabled=false}}}
+  try{if(!db)throw 0;
+   if(backendMode==='firebase'){await db.collection('requests').add({kind,text:v,icon:t?.slug||'',at:new Date().toISOString(),done:false})}
+   else{const uid=await user?.id?.();if(!uid)throw 0;const ref=db.doc('requests/'+uid),was=(await ref.get()).data()?.items||[]; // one document per person; only editors read them all
+    await ref.set({items:[...was.slice(-199),{kind,text:v,icon:t?.slug||'',at:new Date().toISOString(),done:false}]})}
+   $('#modal').close();toast(rep?'Report sent':'Request sent')}
+  catch{er.textContent=backendMode==='firebase'?'Request could not be sent right now. Please try again.':'This could not be sent. Your account may only have view access to this page.';er.hidden=false;b.disabled=false}}}
 $('#request').innerHTML=I.plus+'Request';$('#burger').innerHTML=I.menu;$('#shareq').innerHTML=I.share;
 $('#request').onclick=$('#emptyreq').onclick=()=>ask('request');$('#burger').onclick=$('#discover').onclick=discover;$('#cmsbtn').onclick=()=>go('cms');
 async function copy(hash){try{await navigator.clipboard.writeText((PAGE_URL||location.href.split('#')[0])+(hash?'#'+hash:''));toast('Link copied')}catch{toast('Copying is blocked in this view')}}
@@ -128,25 +132,44 @@ function detail(slug){const t=live().find(x=>x.slug===slug),d=$('#detail');if(!t
 
 /* ---------- routes ---------- */
 function go(h){if(h)location.hash=h;else{history.replaceState(null,'',location.pathname+location.search);route()}}
-function route(){const h=decodeURIComponent(location.hash.slice(1));if(!h.startsWith('icon-')){$('#detail').hidden=true;window.speechSynthesis?.cancel()}
- $('#cms').hidden=h!=='cms';if(h.startsWith('icon-'))detail(h.slice(5));else if(h==='cms')window.renderCms?.();
+function route(){const h=decodeURIComponent(location.hash.slice(1)),inCms=h==='cms'||h==='admin';if(!h.startsWith('icon-')){$('#detail').hidden=true;window.speechSynthesis?.cancel()}
+ $('#cms').hidden=!inCms;if(h.startsWith('icon-'))detail(h.slice(5));else if(inCms)window.renderCms?.();
  else if(h.startsWith('category-')&&S.ready){const id=h.slice(9),c=catOf(id);if(c||id==='latest')setCat(id,c?.name||id)}}
 addEventListener('hashchange',route);
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]')&&!$('#detail').hidden)go('')});
 
 /* ---------- data ---------- */
 const rows=s=>s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(a.order??1e9)-(b.order??1e9)||String(a.name).localeCompare(b.name));
-let first=true;function refresh(){if(!S.ready)return;apply(first);first=false;route()}
+let first=true,unsubThings=null,unsubCats=null,unsubReqs=null;function refresh(){if(!S.ready)return;apply(first);first=false;route()}
 async function bundled(){const r=await fetch('content.json');const j=await r.json();S.things=j.things;S.cats=j.categories;S.ready=true;refresh()}
-async function start(){pills();zoomTo(ZHOME,innerWidth/2,innerHeight/2);const use=n=>window.claude?.use?window.claude.use(n).catch(()=>null):Promise.resolve(null);
+function stopReqs(){if(unsubReqs){unsubReqs();unsubReqs=null}wr=false;S.requests=[]}
+function watchThingsFb(got,ok,bad){if(unsubThings){unsubThings();unsubThings=null}
+ const q=canEdit?db.collection('things').limit(1000):db.collection('things').where('status','==','live').limit(1000);
+ unsubThings=q.onSnapshot(s=>ok('things',s),bad)}
+async function start(){pills();zoomTo(ZHOME,innerWidth/2,innerHeight/2);
+ const fb=await (window.initFirebaseBackend?.()||Promise.resolve(null));
+ if(fb){backendMode='firebase';db=fb.db;assets=fb.assets;user=fb.user;authApi=fb.auth;
+  const timer=setTimeout(()=>{if(!S.ready)note('The collection is taking longer than usual to load.')},10000);const got={};
+  const ok=(k,s)=>{S[k]=rows(s);got[k]=true;if(got.things&&got.cats&&(S.things.length||!s.metadata?.fromCache)){clearTimeout(timer);note('');S.ready=true}refresh()};
+  const bad=()=>{clearTimeout(timer);if(!S.ready)bundled().catch(()=>note('The icons could not be loaded.'));else note('Live updates have stopped. Reopen the page to see new changes.')};
+  unsubCats=db.collection('categories').onSnapshot(s=>ok('cats',s),bad);
+  watchThingsFb(got,ok,bad);
+  authApi.onAuthStateChanged(async u=>{authUser=u;canEdit=u?await authApi.isAdmin(u):false;authReady=true;
+   $('#cmsbtn').hidden=!canEdit;watchThingsFb(got,ok,bad);
+   if(canEdit)watchRequests();else stopReqs();
+   const h=decodeURIComponent(location.hash.slice(1));if(h==='cms'||h==='admin')window.renderCms?.()});
+  route();return}
+ const use=n=>window.claude?.use?window.claude.use(n).catch(()=>null):Promise.resolve(null);
  use('downloads').then(d=>{downloads=d;$('#dlall').hidden=!(d&&own().length);if(!$('#detail').hidden)route()});
  use('assets').then(a=>assets=a);
- use('user').then(async u=>{user=u;canEdit=!!(await u?.canEdit?.());$('#cmsbtn').hidden=!canEdit;if(canEdit)watchRequests();if(location.hash==='#cms')route()});
- db=await use('db');if(!db)return bundled().catch(()=>note('The icons could not be loaded.'));
+ use('user').then(async u=>{user=u;canEdit=!!(await u?.canEdit?.());authReady=true;$('#cmsbtn').hidden=!canEdit;if(canEdit)watchRequests();route()});
+ db=await use('db');if(db)backendMode='claude';if(!db){authReady=true;return bundled().catch(()=>note('The icons could not be loaded.'))}
  const timer=setTimeout(()=>{if(!S.ready)note('The collection is taking longer than usual to load.')},10000);const got={};
  const ok=(k,s)=>{S[k]=rows(s);got[k]=true;if(got.things&&got.cats&&(S.things.length||!s.metadata.fromCache)){clearTimeout(timer);note('');S.ready=true}refresh()};
  const bad=()=>{clearTimeout(timer);if(!S.ready)bundled().catch(()=>note('The icons could not be loaded.'));else note('Live updates have stopped. Reopen the page to see new changes.')};
  db.collection('things').limit(1000).onSnapshot(s=>ok('things',s),bad);db.collection('categories').onSnapshot(s=>ok('cats',s),bad);watchRequests()}
-let wr=false;function watchRequests(){if(wr||!db||!canEdit)return;wr=true;db.collection('requests').limit(1000).onSnapshot(s=>{S.requests=s.docs.flatMap(d=>(d.data().items||[]).map((r,i)=>({...r,id:d.id+'/'+i}))).sort((a,b)=>String(b.at).localeCompare(String(a.at)));window.renderCms?.()},()=>{})}
+let wr=false;function watchRequests(){if(wr||!db||!canEdit)return;wr=true;
+ if(backendMode==='firebase'){unsubReqs=db.collection('requests').limit(500).onSnapshot(s=>{S.requests=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>String(b.at).localeCompare(String(a.at)));window.renderCms?.()},()=>{});return}
+ db.collection('requests').limit(1000).onSnapshot(s=>{S.requests=s.docs.flatMap(d=>(d.data().items||[]).map((r,i)=>({...r,id:d.id+'/'+i}))).sort((a,b)=>String(b.at).localeCompare(String(a.at)));window.renderCms?.()},()=>{})}
 function note(m){$('#note').textContent=m;$('#note').hidden=!m}
 document.addEventListener('DOMContentLoaded',start);
