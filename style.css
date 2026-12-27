@@ -109,11 +109,14 @@ form{display:grid;gap:16px}.f{display:grid;gap:6px;font-size:14px;font-weight:50
 .req-acts{display:flex;align-items:center;gap:8px;justify-content:flex-end}
 .del-sm{color:#b91c1c;font-size:13px;font-weight:500;padding:6px 8px;border-radius:8px}.del-sm:hover{background:#fef2f2}
 .seed-box{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#fafafa;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:14px;font-size:13px}
+.auth-note{font-size:12.5px;line-height:1.5;color:var(--mute);background:#fafafa;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.auth-note code,.local-banner code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;background:#ececef;padding:1px 5px;border-radius:5px}
+.local-banner{font-size:13px;line-height:1.45;color:#3f3f46;background:#fefce8;border:1px solid #fde68a;border-radius:12px;padding:10px 14px;margin-bottom:14px}
 @media(max-width:1000px){#pills,#request{display:none}#burger{display:inline-flex}}
 @media(max-width:760px){.search input{font-size:16px}.search{width:226px}#results{position:fixed;top:70px;left:16px}
 #cmsbtn{bottom:76px}#credit{bottom:80px;right:12px}#zoom{bottom:128px;right:12px}
 .hero{display:block;min-height:0}.hero>img{display:block;width:74%;margin:72px auto 0}.info{padding:32px}.info h1{margin:16px 0 28px}.info p{font-size:16px;line-height:24px}.tools{top:16px;right:16px}
 .grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.rel{padding:16px 16px 64px}.cats{grid-template-columns:1fr 1fr;gap:10px}.db{padding:20px}
-.cms-user{display:none}.auth-card{padding:24px}
+.cms-user{display:none}.cms-actions{gap:4px}.cms-actions .ghost{height:36px;padding:0 10px;font-size:12.5px}.auth-card{padding:24px}
 #cms{grid-template:56px auto 1fr/minmax(0,1fr)}.side{flex-direction:row;border:0;border-bottom:1px solid var(--line);padding:8px;overflow:auto}.side button{gap:8px;flex:none}.pane{padding:12px}.hm{display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

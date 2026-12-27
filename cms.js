@@ -1,4 +1,4 @@
-{ // Built-in CMS + Admin Authentication. Server-side security rules enforce write access.
+{ // Built-in CMS + Local Username/Password Authentication (no Firebase).
 const V={tab:'things',q:''},cms=$('#cms'),ed=$('#editor');let built=false,edit=null,authMode='';
 const slugify=s=>s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
@@ -9,34 +9,13 @@ const eyeOffSvg='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.9 4.2A1
 
 const why=e=>{
  const c=e?.code||'';
- if(c==='quota_exceeded')return 'Penyimpanan penuh.';
- if(c==='unsupported_type'||c==='file_too_large')return e.message;
- if(c==='permission-denied'||c==='storage/unauthorized')return 'Akses ditolak oleh server. Pastikan UID Anda terdaftar di koleksi admins.';
- if(c==='auth/invalid-credential'||c==='auth/wrong-password'||c==='auth/user-not-found')return 'Email atau password salah.';
- if(c==='auth/invalid-email')return 'Format email tidak valid.';
- if(c==='auth/too-many-requests')return 'Terlalu banyak percobaan gagal. Coba lagi beberapa menit lagi.';
- if(c==='auth/network-request-failed')return 'Koneksi internet bermasalah. Periksa jaringan lalu coba lagi.';
- return 'Tidak bisa menyimpan perubahan. Pastikan Anda sudah login sebagai admin dan coba lagi.';
+ if(c==='quota_exceeded')return 'Penyimpanan browser penuh.';
+ if(c==='unsupported_type'||c==='file_too_large'||c==='auth/invalid-username'||c==='auth/weak-password'||c==='auth/too-many-requests'||c==='auth/wrong-password'||c==='auth/invalid-credential')return e.message;
+ return 'Tidak bisa menyimpan perubahan. Coba lagi.';
 };
 
-function renderSetup(){
- if(authMode==='setup')return;authMode='setup';built=false;
- cms.classList.add('auth-mode');
- cms.innerHTML=`<div class="auth-wrap"><div class="auth-card">
-  <div class="auth-icon">${lockSvg}</div>
-  <h1>Admin belum dikonfigurasi</h1>
-  <p class="auth-sub">Login admin yang aman membutuhkan backend <b>Firebase</b> (Auth, Firestore &amp; Storage) sehingga tidak ada password di kode situs.</p>
-  <ol class="auth-steps">
-   <li>Buat project di <b>Firebase Console</b> (paket gratis Spark).</li>
-   <li>Aktifkan <b>Authentication → Email/Password</b> dan buat akun admin manual di tab Users (jangan aktifkan pendaftaran publik).</li>
-   <li>Aktifkan <b>Firestore Database</b> &amp; <b>Storage</b>, lalu tempel aturan dari <code>firestore.rules</code> dan <code>storage.rules</code>.</li>
-   <li>Tambahkan dokumen <code>admins/&lt;UID_ADMIN&gt;</code> di Firestore dengan field <code>role: "admin"</code>.</li>
-   <li>Isi konfigurasi Web App di <code>firebase-config.js</code> lalu push ke GitHub.</li>
-  </ol>
-  <div class="auth-actions">
-   <button class="black" data-x>Kembali ke situs</button>
-  </div>
- </div></div>`;
+function bindPwToggle(input,btn){
+ btn.onclick=()=>{const show=input.type==='password';input.type=show?'text':'password';btn.innerHTML=show?eyeOffSvg:eyeSvg;btn.setAttribute('aria-label',show?'Sembunyikan password':'Tampilkan password')};
 }
 
 function renderLoading(){
@@ -49,22 +28,56 @@ function renderLoading(){
  </div></div>`;
 }
 
-function renderDenied(){
- const uid=authUser?.uid||'',email=authUser?.email||'';
- if(authMode==='denied:'+uid)return;authMode='denied:'+uid;built=false;
+function renderSetupAccount(){
+ if(authMode==='setup')return;authMode='setup';built=false;
  cms.classList.add('auth-mode');
  cms.innerHTML=`<div class="auth-wrap"><div class="auth-card">
-  <div class="auth-icon warn">${lockSvg}</div>
-  <h1>Akses ditolak</h1>
-  <p class="auth-sub">Akun <b>${esc(email)}</b> berhasil login, tetapi belum terdaftar sebagai admin di Firestore.</p>
-  <div class="uid-box"><span>UID akun Anda</span><div><code>${esc(uid)}</code><button class="ghost btn-sm" id="copyuid" type="button">Salin UID</button></div><small>Tambahkan dokumen <code>admins/${esc(uid)}</code> di Firebase Console dengan field <code>role: "admin"</code>, lalu muat ulang halaman.</small></div>
-  <div class="auth-actions">
-   <button class="black" id="signout2" type="button">Keluar</button>
-   <button class="ghost" data-x type="button">Kembali ke situs</button>
+  <div class="auth-icon">${lockSvg}</div>
+  <h1>Buat Akun Admin</h1>
+  <p class="auth-sub">Atur <b>username</b> dan <b>password</b> admin untuk browser ini. Password disimpan dalam bentuk hash PBKDF2-SHA256 (tidak ada password di kode publik).</p>
+  <form id="setupf" novalidate>
+   <label class="f">Username admin
+    <input id="suser" type="text" autocomplete="username" minlength="3" maxlength="40" placeholder="misal: admin" required>
+   </label>
+   <label class="f">Password
+    <div class="pw-wrap">
+     <input id="spass" type="password" autocomplete="new-password" minlength="8" placeholder="Minimal 8 karakter" required>
+     <button type="button" class="pw-toggle" id="stoggle1" aria-label="Tampilkan password">${eyeSvg}</button>
+    </div>
+   </label>
+   <label class="f">Konfirmasi password
+    <div class="pw-wrap">
+     <input id="spass2" type="password" autocomplete="new-password" minlength="8" placeholder="Ulangi password" required>
+     <button type="button" class="pw-toggle" id="stoggle2" aria-label="Tampilkan password">${eyeSvg}</button>
+    </div>
+   </label>
+   <p class="err" id="serr" role="alert" hidden></p>
+   <button class="black auth-submit" id="sbtn" type="submit">Buat &amp; Masuk CMS</button>
+  </form>
+  <p class="auth-note">Catatan: Mode lokal tanpa server — perubahan tersimpan di browser ini. Gunakan tombol <b>Export ZIP</b> di CMS untuk mengunduh <code>content.json</code> &amp; folder <code>img/</code> agar bisa dipublikasikan ke semua pengunjung.</p>
+  <div class="auth-links">
+   <span></span>
+   <button type="button" class="link-btn" data-x>← Kembali ke situs</button>
   </div>
  </div></div>`;
- $('#copyuid').onclick=async()=>{try{await navigator.clipboard.writeText(uid);toast('UID disalin')}catch{toast('Gagal menyalin UID')}};
- $('#signout2').onclick=async()=>{await authApi?.signOut();toast('Berhasil keluar')};
+ bindPwToggle($('#spass'),$('#stoggle1'));
+ bindPwToggle($('#spass2'),$('#stoggle2'));
+ const er=$('#serr'),btn=$('#sbtn'),un=$('#suser'),p1=$('#spass'),p2=$('#spass2');
+ $('#setupf').onsubmit=async e=>{
+  e.preventDefault();er.hidden=true;
+  const u=un.value.trim(),a=p1.value,b=p2.value;
+  if(u.length<3){er.textContent='Username minimal 3 karakter.';er.hidden=false;un.focus();return}
+  if(a.length<8){er.textContent='Password minimal 8 karakter.';er.hidden=false;p1.focus();return}
+  if(a!==b){er.textContent='Konfirmasi password tidak sama.';er.hidden=false;p2.focus();return}
+  btn.disabled=true;btn.textContent='Menyimpan…';
+  try{
+   await authApi.setupAccount(u,a);
+   toast('Akun admin berhasil dibuat');
+  }catch(err){
+   er.textContent=why(err);er.hidden=false;btn.disabled=false;btn.textContent='Buat & Masuk CMS';
+  }
+ };
+ setTimeout(()=>un?.focus(),30);
 }
 
 function renderLogin(){
@@ -73,10 +86,10 @@ function renderLogin(){
  cms.innerHTML=`<div class="auth-wrap"><div class="auth-card">
   <div class="auth-icon">${lockSvg}</div>
   <h1>Masuk Admin</h1>
-  <p class="auth-sub">Autentikasi untuk mengelola ikon, kategori, dan permintaan di IconContainer CMS.</p>
+  <p class="auth-sub">Masukkan username dan password admin untuk mengelola ikon, kategori, dan permintaan di IconContainer CMS.</p>
   <form id="loginf" novalidate>
-   <label class="f">Email
-    <input id="lemail" type="email" autocomplete="email" placeholder="admin@domain.com" required>
+   <label class="f">Username
+    <input id="luser" type="text" autocomplete="username" placeholder="Masukkan username" required>
    </label>
    <label class="f">Password
     <div class="pw-wrap">
@@ -85,59 +98,82 @@ function renderLogin(){
     </div>
    </label>
    <p class="err" id="lerr" role="alert" hidden></p>
-   <p class="okmsg" id="lok" role="status" hidden></p>
    <button class="black auth-submit" id="lbtn" type="submit">Masuk</button>
   </form>
+  <p class="auth-note">Mode lokal (tanpa server): perubahan tersimpan di browser ini. Untuk keamanan server-side penuh antar perangkat, diperlukan backend.</p>
   <div class="auth-links">
-   <button type="button" class="link-btn" id="lreset">Lupa password?</button>
+   <span></span>
    <button type="button" class="link-btn" data-x>← Kembali ke situs</button>
   </div>
  </div></div>`;
- const pw=$('#lpass'),tg=$('#ltoggle'),er=$('#lerr'),ok=$('#lok'),btn=$('#lbtn'),em=$('#lemail');
- tg.onclick=()=>{const show=pw.type==='password';pw.type=show?'text':'password';tg.innerHTML=show?eyeOffSvg:eyeSvg;tg.setAttribute('aria-label',show?'Sembunyikan password':'Tampilkan password')};
- $('#lreset').onclick=async()=>{
-  er.hidden=true;ok.hidden=true;
-  const mail=em.value.trim();
-  if(!mail){er.textContent='Masukkan email admin terlebih dahulu untuk reset password.';er.hidden=false;em.focus();return}
-  try{await authApi.resetPassword(mail)}catch{}
-  // Pesan netral agar tidak membocorkan apakah email terdaftar di sistem.
-  ok.textContent='Jika email tersebut terdaftar, link reset password telah dikirim.';ok.hidden=false;
- };
+ bindPwToggle($('#lpass'),$('#ltoggle'));
+ const pw=$('#lpass'),er=$('#lerr'),btn=$('#lbtn'),un=$('#luser');
  $('#loginf').onsubmit=async e=>{
-  e.preventDefault();er.hidden=true;ok.hidden=true;
-  const mail=em.value.trim(),pass=pw.value;
-  if(!mail||!pass){er.textContent='Email dan password wajib diisi.';er.hidden=false;return}
+  e.preventDefault();er.hidden=true;
+  const u=un.value.trim(),p=pw.value;
+  if(!u||!p){er.textContent='Username dan password wajib diisi.';er.hidden=false;return}
   btn.disabled=true;btn.textContent='Memverifikasi…';
   try{
-   await authApi.signIn(mail,pass);
+   await authApi.signIn(u,p);
    toast('Login berhasil');
   }catch(err){
    er.textContent=why(err);er.hidden=false;btn.disabled=false;btn.textContent='Masuk';pw.value='';pw.focus();
   }
  };
- setTimeout(()=>em?.focus(),30);
+ setTimeout(()=>un?.focus(),30);
+}
+
+function openAccountDialog(){
+ const curName=authUser?.username||authUser?.email||'';
+ show($('#modal'),head('Pengaturan Akun Admin')+`<div class="db"><form id="accf" novalidate>
+  <label class="f">Password saat ini<div class="pw-wrap"><input id="acur" type="password" autocomplete="current-password" required><button type="button" class="pw-toggle" id="atog0" aria-label="Tampilkan password">${eyeSvg}</button></div></label>
+  <label class="f">Username baru<input id="anewu" type="text" minlength="3" maxlength="40" value="${esc(curName)}" required></label>
+  <label class="f">Password baru (opsional)<div class="pw-wrap"><input id="anewp" type="password" autocomplete="new-password" minlength="8" placeholder="Kosongkan jika tidak ingin mengganti"><button type="button" class="pw-toggle" id="atog1" aria-label="Tampilkan password">${eyeSvg}</button></div></label>
+  <p class="err" id="aerr" role="alert" hidden></p>
+  <div class="auth-actions"><button class="black" type="submit">Simpan perubahan</button><button class="ghost" type="button" data-close>Batal</button></div>
+ </form></div>`);
+ bindPwToggle($('#acur'),$('#atog0'));
+ bindPwToggle($('#anewp'),$('#atog1'));
+ $('#accf').onsubmit=async e=>{
+  e.preventDefault();const er=$('#aerr');er.hidden=true;
+  const cur=$('#acur').value,nu=$('#anewu').value.trim(),np=$('#anewp').value;
+  if(!cur){er.textContent='Masukkan password saat ini.';er.hidden=false;return}
+  try{
+   await authApi.changeCredentials(cur,nu,np);
+   $('#modal').close();built=false;renderCms();toast('Akun admin diperbarui');
+  }catch(err){er.textContent=why(err);er.hidden=false}
+ };
 }
 
 window.renderCms=()=>{
  if(cms.hidden)return;
- if(backendMode==='static'){return renderSetup()}
- if(backendMode==='firebase'&&!authReady){return renderLoading()}
+ if(backendMode==='local'&&!authReady){return renderLoading()}
  if(!canEdit){
-  if(backendMode==='firebase')return authUser?renderDenied():renderLogin();
+  if(backendMode==='local')return authApi?.hasAccount()?renderLogin():renderSetupAccount();
   cms.classList.remove('auth-mode');
   cms.innerHTML=`<header class="ch"><h1>CMS</h1><button class="ghost" data-x>View site</button></header><div class="pane" style="grid-column:1/-1"><p>Only people with edit access can open the CMS.</p></div>`;built=false;authMode='';return;
  }
  cms.classList.remove('auth-mode');authMode='';
  if(!built){
   built=true;
-  const email=backendMode==='firebase'?(authUser?.email||''):'';
-  const hdrExtra=backendMode==='firebase'
-   ?`${email?`<span class="cms-user" title="${esc(email)}">${esc(email)}</span>`:''}<button class="ghost" id="cmsout" type="button">Keluar</button>`
+  const uname=backendMode==='local'?(authUser?.username||authUser?.email||''):'';
+  const hdrExtra=backendMode==='local'
+   ?`${uname?`<span class="cms-user" title="${esc(uname)}">${esc(uname)}</span>`:''}<button class="ghost" id="cmsexp" type="button">Export ZIP</button><button class="ghost" id="cmsacc" type="button">Akun</button><button class="ghost" id="cmsout" type="button">Keluar</button>`
    :'<claude-share></claude-share>';
-  cms.innerHTML=`<header class="ch"><h1>IconContainer CMS</h1><div class="cms-actions">${hdrExtra}<button class="ghost" data-x>Lihat situs</button></div></header><nav class="side" aria-label="Collections"></nav><div class="pane"><div class="bar2"><input class="find" id="cmsq" type="search" aria-label="Search this collection" placeholder="Search"><label class="ghost" id="implab" style="cursor:pointer">Import images<input id="imp" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden></label><button class="black" data-new></button></div><p id="hint" style="color:var(--mute);margin-bottom:12px"></p><div id="seedbox"></div><div id="tbl"></div></div>`;
+  cms.innerHTML=`<header class="ch"><h1>IconContainer CMS</h1><div class="cms-actions">${hdrExtra}<button class="ghost" data-x>Lihat situs</button></div></header><nav class="side" aria-label="Collections"></nav><div class="pane">${backendMode==='local'?'<div class="local-banner">Mode Lokal: perubahan &amp; gambar tersimpan di browser ini. Klik <b>Export ZIP</b> untuk mengunduh <code>content.json</code> + folder <code>img/</code> dan push ke GitHub agar terlihat semua pengunjung.</div>':''}<div class="bar2"><input class="find" id="cmsq" type="search" aria-label="Search this collection" placeholder="Search"><label class="ghost" id="implab" style="cursor:pointer">Import images<input id="imp" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden></label><button class="black" data-new></button></div><p id="hint" style="color:var(--mute);margin-bottom:12px"></p><div id="tbl"></div></div>`;
   $('#cmsq').oninput=e=>{V.q=e.target.value;table()};
   $('#imp').onchange=e=>{const f=[...e.target.files];e.target.value='';bulk(f)};
   $('#cmsout')?.addEventListener('click',async()=>{await authApi?.signOut();built=false;toast('Berhasil keluar')});
+  $('#cmsacc')?.addEventListener('click',openAccountDialog);
+  $('#cmsexp')?.addEventListener('click',async e=>{
+   const b=e.currentTarget;b.disabled=true;b.textContent='Menyiapkan…';
+   try{
+    const blob=await assets.exportZip();
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='iconcontainer-export.zip';a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),5000);toast('ZIP berhasil diunduh');
+   }catch{toast('Gagal membuat file ZIP')}
+   b.disabled=false;b.textContent='Export ZIP';
+  });
  }
  table();
 };
@@ -146,30 +182,12 @@ function table(){
  const n={things:S.things.length,categories:S.cats.length,requests:S.requests.filter(r=>!r.done).length},q=V.q.toLowerCase(),has=(...a)=>a.join(' ').toLowerCase().includes(q);
  cms.querySelector('.side').innerHTML=[['things','Icons'],['categories','Categories'],['requests','Requests']].map(([k,l])=>`<button data-tab="${k}" aria-current="${V.tab===k}">${l}<span>${n[k]}</span></button>`).join('');
  const nb=cms.querySelector('[data-new]');nb.hidden=V.tab==='requests';nb.textContent=V.tab==='things'?'New icon':'New category';$('#implab').hidden=V.tab!=='things'||!assets;
- $('#hint').textContent={things:'Import gambar dengan nama sesuai slug (misal: coffee-cup.png) untuk mengganti gambar ikon tersebut. File lain akan menjadi draft baru.',categories:'Kategori yang di-pin tampil sebagai tombol berwarna di kanvas (maksimal 5).',requests:'Permintaan ikon baru dan laporan gambar dari pengunjung.'}[V.tab];
- const sb=$('#seedbox');
- if(sb){
-  if(backendMode==='firebase'&&V.tab==='categories'&&S.cats.length===0){
-   sb.innerHTML='<div class="seed-box"><span>Belum ada kategori di Firestore.</span><button class="ghost btn-sm" id="seedcats" type="button">Impor kategori awal</button></div>';
-   $('#seedcats').onclick=seedCategories;
-  }else sb.innerHTML='';
- }
+ $('#hint').textContent={things:'Import gambar dengan nama sesuai slug (misal: coffee-cup.png) untuk mengganti gambar ikon tersebut. File lain akan menjadi draft baru.',categories:'Kategori yang di-pin tampil sebagai tombol berwarna di kanvas (maksimal 5).',requests:'Permintaan ikon baru dan laporan gambar.'}[V.tab];
  let h='';
  if(V.tab==='things')h=S.things.length?`<table><thead><tr><th>Image</th><th>Name</th><th class="hm">Slug</th><th class="hm">Categories</th><th class="hm">Date</th><th>Status</th></tr></thead><tbody>${S.things.filter(t=>has(t.name,t.slug,t.tags)).map(t=>`<tr data-id="${esc(t.id)}"><td><img src="${esc(src(t))}" alt="" loading="lazy"></td><td><button class="nm">${esc(t.name)}</button></td><td class="hm">${esc(t.slug)}</td><td class="hm">${esc((t.cats||[]).map(c=>catOf(c)?.name).filter(Boolean).join(', '))}</td><td class="hm">${esc(t.date)}</td><td><span class="st ${t.status==='live'?'':'draft'}">${t.status==='live'?'Live':'Draft'}</span></td></tr>`).join('')}</tbody></table>`:'<p style="color:var(--mute)">Belum ada ikon. Klik <b>New icon</b> atau <b>Import images</b> untuk mulai menambahkan.</p>';
  if(V.tab==='categories')h=S.cats.length?`<table><thead><tr><th>Name</th><th>Button label</th><th>Pinned</th><th>Icons</th></tr></thead><tbody>${S.cats.filter(c=>has(c.name)).map(c=>`<tr data-id="${esc(c.id)}"><td><button class="nm">${esc(c.name)}</button></td><td>${esc(c.pill)}</td><td>${c.pinned?'Yes':'No'}</td><td>${S.things.filter(t=>(t.cats||[]).includes(c.id)).length}</td></tr>`).join('')}</tbody></table>`:'<p style="color:var(--mute)">Belum ada kategori.</p>';
- if(V.tab==='requests')h=S.requests.length?`<table><thead><tr><th>Message</th><th>Type</th><th class="hm">Sent</th><th></th></tr></thead><tbody>${S.requests.filter(r=>has(r.text)).map(r=>`<tr><td>${esc(r.text)}</td><td>${r.kind==='report'?'Report: '+esc(r.icon):'Request'}</td><td class="hm">${esc(String(r.at).slice(0,10))}</td><td class="req-acts"><button class="ghost btn-sm" data-done="${esc(r.id)}">${r.done?'Reopen':'Mark done'}</button>${backendMode==='firebase'?`<button class="del-sm" data-delreq="${esc(r.id)}" aria-label="Hapus permintaan">Hapus</button>`:''}</td></tr>`).join('')}</tbody></table>`:'<p style="color:var(--mute)">Belum ada permintaan atau laporan.</p>';
+ if(V.tab==='requests')h=S.requests.length?`<table><thead><tr><th>Message</th><th>Type</th><th class="hm">Sent</th><th></th></tr></thead><tbody>${S.requests.filter(r=>has(r.text)).map(r=>`<tr><td>${esc(r.text)}</td><td>${r.kind==='report'?'Report: '+esc(r.icon):'Request'}</td><td class="hm">${esc(String(r.at).slice(0,10))}</td><td class="req-acts"><button class="ghost btn-sm" data-done="${esc(r.id)}">${r.done?'Reopen':'Mark done'}</button>${backendMode==='local'?`<button class="del-sm" data-delreq="${esc(r.id)}" aria-label="Hapus permintaan">Hapus</button>`:''}</td></tr>`).join('')}</tbody></table>`:'<p style="color:var(--mute)">Belum ada permintaan atau laporan.</p>';
  $('#tbl').innerHTML=h;
-}
-
-async function seedCategories(){
- const btn=$('#seedcats');if(!btn)return;btn.disabled=true;btn.textContent='Mengimpor…';
- try{
-  const r=await fetch('content.json');const j=await r.json();
-  for(const c of (j.categories||[])){
-   await db.collection('categories').doc(slugify(c.id||c.name)).set({name:String(c.name||'').slice(0,80),pill:String(c.pill||'').slice(0,24),pinned:!!c.pinned,order:Number(c.order||0)});
-  }
-  toast('Kategori awal berhasil diimpor');
- }catch(e){toast(why(e));btn.disabled=false;btn.textContent='Impor kategori awal'}
 }
 
 cms.addEventListener('click',async e=>{
@@ -178,7 +196,7 @@ cms.addEventListener('click',async e=>{
  if(c.dataset.tab){V.tab=c.dataset.tab;V.q=$('#cmsq').value='';return table()}
  if('new'in c.dataset)return open(null);
  if(c.dataset.done){
-  if(backendMode==='firebase'){
+  if(backendMode==='local'){
    const r=S.requests.find(x=>x.id===c.dataset.done);if(!r)return;
    try{await db.doc('requests/'+r.id).update({done:!r.done})}catch(x){toast(why(x))}
    return;
@@ -213,7 +231,7 @@ function open(id,saved){
 const vals=()=>edit.isT?{name:$('#ename').value.trim(),slug:$('#eslug').value,description:$('#edesc').value.trim(),tags:$('#etags').value,date:$('#edate').value,status:$('#estatus').value,source:$('#esrc').value.trim(),cats:[...ed.querySelectorAll('[name=cat]:checked')].map(x=>x.value),image:edit.image,imagePath:edit.imagePath||''}:{name:$('#ename').value.trim(),pill:$('#epill').value.trim(),pinned:$('#epin').checked};
 const tidy=(img,imgPath,id)=>{
  if(!assets)return;
- if(backendMode==='firebase'){
+ if(backendMode==='local'){
   if(imgPath&&!S.things.some(t=>t.id!==id&&t.imagePath===imgPath))assets.delete(imgPath).catch(()=>{});
   return;
  }

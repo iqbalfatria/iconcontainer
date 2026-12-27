@@ -8,8 +8,7 @@ const I=Object.fromEntries(Object.entries({
 const PIN=['#98FB98','#87CEEB','#DDA0DD','#FF9F9F','#C7E36B'];
 const S={things:[],cats:[],requests:[],q:'',cat:'all',list:[],ready:false}; let db=null,user=null,assets=null,downloads=null,canEdit=false,backendMode='static',authApi=null,authUser=null,authReady=false;
 const live=()=>S.things.filter(t=>t.status==='live');
-const isFbUrl=u=>/^https:\/\/(firebasestorage\.googleapis\.com|[\w.-]+\.firebasestorage\.app)\/[^\s"'<>]+$/.test(u||'');
-const src=t=>/^img\/[\w-]+\.png$/.test(t.image||'')?t.image:isFbUrl(t.image)?t.image:/^[\w-]+$/.test(t.image||'')?'/_blob/'+t.image:'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><rect x="1" y="1" width="7" height="7" rx="1.5" fill="#e4e2dd"/></svg>');
+const src=t=>/^img\/[\w-]+\.png$/.test(t.image||'')?t.image:/^blob:/.test(t.image||'')?t.image:/^[\w-]+$/.test(t.image||'')?'/_blob/'+t.image:'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><rect x="1" y="1" width="7" height="7" rx="1.5" fill="#e4e2dd"/></svg>');
 const srcUrl=t=>/^https:\/\/[^\s"'<>]+$/.test(t.source||'')?t.source:'',srcName=t=>new URL(srcUrl(t)).hostname.replace(/^www\./,'');
 const own=()=>live().filter(t=>!srcUrl(t)); // icons from another collection carry a credit and are never offered for download
 const used=c=>live().some(t=>(t.cats||[]).includes(c.id));
@@ -99,11 +98,11 @@ function discover(){const n=live().length,mob=innerWidth<=1000;show($('#sheet'),
 function ask(kind,t){const rep=kind==='report';show($('#modal'),head(rep?'Report this image':'Request an icon')+`<div class="db"><form><label class="f">${rep?`What is wrong with “${esc(t.name)}”?`:'What should the icon show?'}<textarea id="reqtext" maxlength="500" required>${rep?'':esc(S.cat==='all'?S.q:'')}</textarea></label><p class="err" hidden></p><div><button class="black">Send</button></div></form></div>`);
  $('#modal form').onsubmit=async e=>{e.preventDefault();const v=$('#reqtext').value.trim(),b=e.target.querySelector('.black'),er=$('#modal .err');if(!v)return;b.disabled=true;er.hidden=true;
   try{if(!db)throw 0;
-   if(backendMode==='firebase'){await db.collection('requests').add({kind,text:v,icon:t?.slug||'',at:new Date().toISOString(),done:false})}
+   if(backendMode==='local'){await db.collection('requests').add({kind,text:v,icon:t?.slug||'',at:new Date().toISOString(),done:false})}
    else{const uid=await user?.id?.();if(!uid)throw 0;const ref=db.doc('requests/'+uid),was=(await ref.get()).data()?.items||[]; // one document per person; only editors read them all
     await ref.set({items:[...was.slice(-199),{kind,text:v,icon:t?.slug||'',at:new Date().toISOString(),done:false}]})}
    $('#modal').close();toast(rep?'Report sent':'Request sent')}
-  catch{er.textContent=backendMode==='firebase'?'Request could not be sent right now. Please try again.':'This could not be sent. Your account may only have view access to this page.';er.hidden=false;b.disabled=false}}}
+  catch{er.textContent=backendMode==='local'?'Permintaan tidak bisa disimpan di browser ini.':'This could not be sent. Your account may only have view access to this page.';er.hidden=false;b.disabled=false}}}
 $('#request').innerHTML=I.plus+'Request';$('#burger').innerHTML=I.menu;$('#shareq').innerHTML=I.share;
 $('#request').onclick=$('#emptyreq').onclick=()=>ask('request');$('#burger').onclick=$('#discover').onclick=discover;$('#cmsbtn').onclick=()=>go('cms');
 async function copy(hash){try{await navigator.clipboard.writeText((PAGE_URL||location.href.split('#')[0])+(hash?'#'+hash:''));toast('Link copied')}catch{toast('Copying is blocked in this view')}}
@@ -143,33 +142,36 @@ const rows=s=>s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(a.order??1e9)-
 let first=true,unsubThings=null,unsubCats=null,unsubReqs=null;function refresh(){if(!S.ready)return;apply(first);first=false;route()}
 async function bundled(){const r=await fetch('content.json');const j=await r.json();S.things=j.things;S.cats=j.categories;S.ready=true;refresh()}
 function stopReqs(){if(unsubReqs){unsubReqs();unsubReqs=null}wr=false;S.requests=[]}
-function watchThingsFb(got,ok,bad){if(unsubThings){unsubThings();unsubThings=null}
+function watchThingsLocal(ok,bad){if(unsubThings){unsubThings();unsubThings=null}
  const q=canEdit?db.collection('things').limit(1000):db.collection('things').where('status','==','live').limit(1000);
  unsubThings=q.onSnapshot(s=>ok('things',s),bad)}
 async function start(){pills();zoomTo(ZHOME,innerWidth/2,innerHeight/2);
- const fb=await (window.initFirebaseBackend?.()||Promise.resolve(null));
- if(fb){backendMode='firebase';db=fb.db;assets=fb.assets;user=fb.user;authApi=fb.auth;
-  const timer=setTimeout(()=>{if(!S.ready)note('The collection is taking longer than usual to load.')},10000);const got={};
-  const ok=(k,s)=>{S[k]=rows(s);got[k]=true;if(got.things&&got.cats&&(S.things.length||!s.metadata?.fromCache)){clearTimeout(timer);note('');S.ready=true}refresh()};
-  const bad=()=>{clearTimeout(timer);if(!S.ready)bundled().catch(()=>note('The icons could not be loaded.'));else note('Live updates have stopped. Reopen the page to see new changes.')};
-  unsubCats=db.collection('categories').onSnapshot(s=>ok('cats',s),bad);
-  watchThingsFb(got,ok,bad);
-  authApi.onAuthStateChanged(async u=>{authUser=u;canEdit=u?await authApi.isAdmin(u):false;authReady=true;
-   $('#cmsbtn').hidden=!canEdit;watchThingsFb(got,ok,bad);
-   if(canEdit)watchRequests();else stopReqs();
-   const h=decodeURIComponent(location.hash.slice(1));if(h==='cms'||h==='admin')window.renderCms?.()});
-  route();return}
  const use=n=>window.claude?.use?window.claude.use(n).catch(()=>null):Promise.resolve(null);
  use('downloads').then(d=>{downloads=d;$('#dlall').hidden=!(d&&own().length);if(!$('#detail').hidden)route()});
- use('assets').then(a=>assets=a);
+ use('assets').then(a=>{if(a)assets=a});
+ const claudeDb=await use('db');
+ if(!claudeDb&&window.initLocalBackend){
+  const loc=await window.initLocalBackend().catch(()=>null);
+  if(loc){backendMode='local';db=loc.db;assets=loc.assets;user=loc.user;authApi=loc.auth;
+   const got={};
+   const ok=(k,s)=>{S[k]=rows(s);got[k]=true;if(got.things&&got.cats){note('');S.ready=true}refresh()};
+   const bad=()=>{if(!S.ready)bundled().catch(()=>note('The icons could not be loaded.'))};
+   unsubCats=db.collection('categories').onSnapshot(s=>ok('cats',s),bad);
+   watchThingsLocal(ok,bad);
+   authApi.onAuthStateChanged(async u=>{authUser=u;canEdit=u?await authApi.isAdmin(u):false;authReady=true;
+    $('#cmsbtn').hidden=!canEdit;watchThingsLocal(ok,bad);
+    if(canEdit)watchRequests();else stopReqs();
+    const h=decodeURIComponent(location.hash.slice(1));if(h==='cms'||h==='admin')window.renderCms?.()});
+   route();return}
+ }
  use('user').then(async u=>{user=u;canEdit=!!(await u?.canEdit?.());authReady=true;$('#cmsbtn').hidden=!canEdit;if(canEdit)watchRequests();route()});
- db=await use('db');if(db)backendMode='claude';if(!db){authReady=true;return bundled().catch(()=>note('The icons could not be loaded.'))}
+ db=claudeDb;if(db)backendMode='claude';if(!db){authReady=true;return bundled().catch(()=>note('The icons could not be loaded.'))}
  const timer=setTimeout(()=>{if(!S.ready)note('The collection is taking longer than usual to load.')},10000);const got={};
  const ok=(k,s)=>{S[k]=rows(s);got[k]=true;if(got.things&&got.cats&&(S.things.length||!s.metadata.fromCache)){clearTimeout(timer);note('');S.ready=true}refresh()};
  const bad=()=>{clearTimeout(timer);if(!S.ready)bundled().catch(()=>note('The icons could not be loaded.'));else note('Live updates have stopped. Reopen the page to see new changes.')};
  db.collection('things').limit(1000).onSnapshot(s=>ok('things',s),bad);db.collection('categories').onSnapshot(s=>ok('cats',s),bad);watchRequests()}
 let wr=false;function watchRequests(){if(wr||!db||!canEdit)return;wr=true;
- if(backendMode==='firebase'){unsubReqs=db.collection('requests').limit(500).onSnapshot(s=>{S.requests=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>String(b.at).localeCompare(String(a.at)));window.renderCms?.()},()=>{});return}
+ if(backendMode==='local'){unsubReqs=db.collection('requests').limit(500).onSnapshot(s=>{S.requests=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>String(b.at).localeCompare(String(a.at)));window.renderCms?.()},()=>{});return}
  db.collection('requests').limit(1000).onSnapshot(s=>{S.requests=s.docs.flatMap(d=>(d.data().items||[]).map((r,i)=>({...r,id:d.id+'/'+i}))).sort((a,b)=>String(b.at).localeCompare(String(a.at)));window.renderCms?.()},()=>{})}
 function note(m){$('#note').textContent=m;$('#note').hidden=!m}
 document.addEventListener('DOMContentLoaded',start);

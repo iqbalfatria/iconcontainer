@@ -1,0 +1,427 @@
+// Backend lokal tanpa Firebase untuk IconContainer CMS.
+// - Autentikasi admin: username + password di-hash dengan PBKDF2-SHA256 (Web Crypto API)
+//   dan disimpan hanya di browser ini (tidak ada password hardcoded di repo publik).
+// - Penyimpanan data & gambar: IndexedDB di browser ini + fitur Export ZIP (jszip.min.js).
+// CATATAN: Karena GitHub Pages bersifat statis (tanpa server), autentikasi ini hanya
+// pengunci UI sisi klien dan perubahan tersimpan lokal sampai di-export & di-push ke GitHub.
+(function () {
+  const AUTH_KEY = 'ic_admin_auth_v1';
+  const SESSION_KEY = 'ic_admin_session_v1';
+  const FAIL_KEY = 'ic_admin_fails_v1';
+  const SEED_KEY = 'ic_local_seeded_v1';
+  const DB_NAME = 'iconcontainer_local_db';
+  const DB_VER = 1;
+  const STORES = ['things', 'categories', 'requests', 'assets'];
+  const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+  const MAX_BYTES = 5 * 1024 * 1024;
+  const PBKDF2_ITERS = 100000;
+  const MAX_FAILS = 5;
+  const LOCK_MS = 30000;
+
+  const toHex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const fromHex = (hex) => new Uint8Array((hex.match(/.{1,2}/g) || []).map((b) => parseInt(b, 16)));
+  const randHex = (len = 16) => {
+    const a = new Uint8Array(len);
+    crypto.getRandomValues(a);
+    return toHex(a);
+  };
+  const safeSlug = (s) =>
+    String(s || 'icon')
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 64) || 'icon';
+  const extFromType = (t) => ({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' }[t] || 'png');
+
+  async function deriveHash(password, saltHex, iters = PBKDF2_ITERS) {
+    const enc = new TextEncoder();
+    const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits(
+      { name: 'PBKDF2', salt: fromHex(saltHex), iterations: iters, hash: 'SHA-256' },
+      key,
+      256
+    );
+    return toHex(bits);
+  }
+
+  function safeEqual(a, b) {
+    if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+    let diff = 0;
+    for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+    return diff === 0;
+  }
+
+  function readJson(storage, key) {
+    try {
+      const raw = storage.getItem(key);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function writeJson(storage, key, val) {
+    storage.setItem(key, JSON.stringify(val));
+  }
+
+  function openDb() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, DB_VER);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        for (const name of STORES) {
+          if (!db.objectStoreNames.contains(name)) {
+            db.createObjectStore(name, { keyPath: 'id' });
+          }
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  function txOp(idb, store, mode, fn) {
+    return new Promise((resolve, reject) => {
+      const tx = idb.transaction(store, mode);
+      const os = tx.objectStore(store);
+      let result;
+      try {
+        result = fn(os);
+      } catch (e) {
+        reject(e);
+        return;
+      }
+      tx.oncomplete = () => resolve(result && 'result' in result ? result.result : result);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'));
+    });
+  }
+
+  const getAll = (idb, store) => txOp(idb, store, 'readonly', (os) => os.getAll());
+  const getOne = (idb, store, id) => txOp(idb, store, 'readonly', (os) => os.get(id));
+  const putOne = (idb, store, val) => txOp(idb, store, 'readwrite', (os) => os.put(val));
+  const delOne = (idb, store, id) => txOp(idb, store, 'readwrite', (os) => os.delete(id));
+
+  let backendPromise = null;
+
+  window.initLocalBackend = function () {
+    if (backendPromise) return backendPromise;
+    backendPromise = (async () => {
+      const idb = await openDb();
+      const assetUrls = new Map();
+      const listeners = { things: new Set(), categories: new Set(), requests: new Set() };
+      const authListeners = new Set();
+
+      // Seed awal dari content.json sekali saja saat IndexedDB masih kosong
+      if (!localStorage.getItem(SEED_KEY)) {
+        const [exThings, exCats] = await Promise.all([getAll(idb, 'things'), getAll(idb, 'categories')]);
+        if (!exThings.length && !exCats.length) {
+          try {
+            const res = await fetch('content.json');
+            if (res.ok) {
+              const data = await res.json();
+              for (const t of data.things || []) {
+                const id = String(t.id || t.slug || randHex(6));
+                await putOne(idb, 'things', { ...t, id });
+              }
+              for (const c of data.categories || []) {
+                const id = String(c.id || safeSlug(c.name));
+                await putOne(idb, 'categories', { ...c, id });
+              }
+            }
+          } catch {
+            // Biarkan kosong jika content.json tidak bisa diakses
+          }
+        }
+        localStorage.setItem(SEED_KEY, '1');
+      }
+
+      async function hydrateAssetUrl(assetId) {
+        if (!assetId) return '';
+        if (assetUrls.has(assetId)) return assetUrls.get(assetId);
+        const rec = await getOne(idb, 'assets', assetId);
+        if (!rec?.blob) return '';
+        const url = URL.createObjectURL(rec.blob);
+        assetUrls.set(assetId, url);
+        return url;
+      }
+
+      async function emit(colName) {
+        const set = listeners[colName];
+        if (!set || !set.size) return;
+        const rows = await getAll(idb, colName);
+        if (colName === 'things') {
+          for (const row of rows) {
+            if (row.imagePath && row.imagePath.startsWith('local:')) {
+              const url = await hydrateAssetUrl(row.imagePath);
+              if (url) row.image = url;
+            }
+          }
+        }
+        for (const sub of set) {
+          let filtered = rows;
+          for (const w of sub.wheres) {
+            if (w.op === '==') filtered = filtered.filter((r) => r[w.field] === w.val);
+          }
+          if (sub.max) filtered = filtered.slice(0, sub.max);
+          sub.cb({
+            metadata: { fromCache: false },
+            docs: filtered.map((r) => ({ id: r.id, data: () => { const { id, ...rest } = r; return rest; } }))
+          });
+        }
+      }
+
+      function makeDocRef(colName, docId) {
+        return {
+          get: async () => {
+            const rec = await getOne(idb, colName, docId);
+            if (!rec) return { exists: false, id: docId, data: () => undefined };
+            const { id, ...rest } = rec;
+            return { exists: true, id, data: () => rest };
+          },
+          set: async (data) => {
+            await putOne(idb, colName, { ...data, id: docId });
+            await emit(colName);
+          },
+          update: async (patch) => {
+            const cur = (await getOne(idb, colName, docId)) || { id: docId };
+            await putOne(idb, colName, { ...cur, ...patch, id: docId });
+            await emit(colName);
+          },
+          delete: async () => {
+            await delOne(idb, colName, docId);
+            await emit(colName);
+          }
+        };
+      }
+
+      function makeQuery(colName, opts = { wheres: [], max: null }) {
+        return {
+          limit: (n) => makeQuery(colName, { ...opts, max: n }),
+          where: (field, op, val) => makeQuery(colName, { ...opts, wheres: [...opts.wheres, { field, op, val }] }),
+          doc: (id) => makeDocRef(colName, id),
+          add: async (data) => {
+            const id = randHex(8);
+            await putOne(idb, colName, { ...data, id });
+            await emit(colName);
+            return makeDocRef(colName, id);
+          },
+          onSnapshot: (onNext) => {
+            const sub = { wheres: opts.wheres, max: opts.max, cb: onNext };
+            listeners[colName].add(sub);
+            emit(colName);
+            return () => listeners[colName].delete(sub);
+          }
+        };
+      }
+
+      const db = {
+        collection: (name) => makeQuery(name),
+        doc: (path) => {
+          const [col, ...rest] = String(path).split('/');
+          return makeDocRef(col, rest.join('/'));
+        }
+      };
+
+      const assets = {
+        upload: async (file, hintSlug) => {
+          if (!file || !ALLOWED_TYPES.includes(file.type)) {
+            const e = new Error('Format gambar harus PNG, JPG, WebP, atau GIF.');
+            e.code = 'unsupported_type';
+            throw e;
+          }
+          if (file.size <= 0 || file.size >= MAX_BYTES) {
+            const e = new Error('Ukuran gambar maksimal 5 MB.');
+            e.code = 'file_too_large';
+            throw e;
+          }
+          const ext = extFromType(file.type);
+          const id = `local:${safeSlug(hintSlug || file.name.replace(/\.\w+$/, ''))}-${randHex(4)}.${ext}`;
+          await putOne(idb, 'assets', { id, blob: file, type: file.type, name: `${safeSlug(hintSlug)}.${ext}` });
+          const url = URL.createObjectURL(file);
+          assetUrls.set(id, url);
+          return { id: url, url, path: id };
+        },
+        delete: async (assetPath) => {
+          if (!assetPath || !assetPath.startsWith('local:')) return;
+          const url = assetUrls.get(assetPath);
+          if (url) {
+            URL.revokeObjectURL(url);
+            assetUrls.delete(assetPath);
+          }
+          await delOne(idb, 'assets', assetPath);
+        },
+        exportZip: async () => {
+          if (!window.JSZip) {
+            await new Promise((res, rej) => {
+              const s = document.createElement('script');
+              s.src = 'jszip.min.js';
+              s.onload = res;
+              s.onerror = rej;
+              document.head.append(s);
+            });
+          }
+          const zip = new JSZip();
+          const things = await getAll(idb, 'things');
+          const categories = await getAll(idb, 'categories');
+          const cleanThings = [];
+          for (const t of things.sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9))) {
+            const { imagePath, ...rest } = t;
+            if (imagePath && imagePath.startsWith('local:')) {
+              const rec = await getOne(idb, 'assets', imagePath);
+              if (rec?.blob) {
+                const ext = extFromType(rec.type || rec.blob.type);
+                const fname = `${safeSlug(t.slug || t.name)}.${ext}`;
+                zip.file(`img/${fname}`, rec.blob);
+                rest.image = `img/${fname}`;
+              }
+            }
+            cleanThings.push(rest);
+          }
+          const cleanCats = categories.sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9));
+          zip.file('content.json', JSON.stringify({ things: cleanThings, categories: cleanCats }, null, 2) + '\n');
+          return zip.generateAsync({ type: 'blob' });
+        }
+      };
+
+      function getAuthRecord() {
+        return readJson(localStorage, AUTH_KEY);
+      }
+
+      function getSessionUser() {
+        const rec = getAuthRecord();
+        const sess = readJson(sessionStorage, SESSION_KEY);
+        if (!rec || !sess || sess.username !== rec.username || !sess.token) return null;
+        return { uid: 'local-admin', username: rec.username, email: rec.username };
+      }
+
+      function notifyAuth() {
+        const u = getSessionUser();
+        authListeners.forEach((cb) => cb(u));
+      }
+
+      function getLockRemaining() {
+        const f = readJson(localStorage, FAIL_KEY);
+        if (!f || !f.lockedUntil) return 0;
+        const left = f.lockedUntil - Date.now();
+        return left > 0 ? Math.ceil(left / 1000) : 0;
+      }
+
+      function recordFail() {
+        const cur = readJson(localStorage, FAIL_KEY) || { count: 0, lockedUntil: 0 };
+        const nextCount = cur.count + 1;
+        const lockedUntil = nextCount >= MAX_FAILS ? Date.now() + LOCK_MS : 0;
+        writeJson(localStorage, FAIL_KEY, { count: lockedUntil ? 0 : nextCount, lockedUntil });
+      }
+
+      function clearFails() {
+        localStorage.removeItem(FAIL_KEY);
+      }
+
+      const auth = {
+        hasAccount: () => !!getAuthRecord(),
+        currentUser: () => getSessionUser(),
+        onAuthStateChanged: (cb) => {
+          authListeners.add(cb);
+          cb(getSessionUser());
+          return () => authListeners.delete(cb);
+        },
+        isAdmin: async (u) => !!u && !!getSessionUser(),
+        setupAccount: async (username, password) => {
+          if (getAuthRecord()) {
+            const e = new Error('Akun admin sudah dibuat.');
+            e.code = 'auth/account-exists';
+            throw e;
+          }
+          const uname = String(username || '').trim();
+          if (uname.length < 3 || uname.length > 40) {
+            const e = new Error('Username harus 3–40 karakter.');
+            e.code = 'auth/invalid-username';
+            throw e;
+          }
+          if (String(password || '').length < 8) {
+            const e = new Error('Password minimal 8 karakter.');
+            e.code = 'auth/weak-password';
+            throw e;
+          }
+          const salt = randHex(16);
+          const hash = await deriveHash(password, salt, PBKDF2_ITERS);
+          writeJson(localStorage, AUTH_KEY, { username: uname, salt, hash, iterations: PBKDF2_ITERS });
+          writeJson(sessionStorage, SESSION_KEY, { username: uname, token: randHex(16) });
+          clearFails();
+          notifyAuth();
+          return getSessionUser();
+        },
+        signIn: async (username, password) => {
+          const waitSec = getLockRemaining();
+          if (waitSec > 0) {
+            const e = new Error(`Terlalu banyak percobaan gagal. Coba lagi dalam ${waitSec} detik.`);
+            e.code = 'auth/too-many-requests';
+            throw e;
+          }
+          const rec = getAuthRecord();
+          if (!rec) {
+            const e = new Error('Akun admin belum dibuat.');
+            e.code = 'auth/no-account';
+            throw e;
+          }
+          const uname = String(username || '').trim();
+          const hash = await deriveHash(String(password || ''), rec.salt, rec.iterations || PBKDF2_ITERS);
+          if (!safeEqual(uname.toLowerCase(), rec.username.toLowerCase()) || !safeEqual(hash, rec.hash)) {
+            recordFail();
+            const e = new Error('Username atau password salah.');
+            e.code = 'auth/invalid-credential';
+            throw e;
+          }
+          clearFails();
+          writeJson(sessionStorage, SESSION_KEY, { username: rec.username, token: randHex(16) });
+          notifyAuth();
+          return getSessionUser();
+        },
+        changeCredentials: async (currentPassword, newUsername, newPassword) => {
+          const rec = getAuthRecord();
+          if (!rec) throw new Error('Akun admin belum dibuat.');
+          const curHash = await deriveHash(String(currentPassword || ''), rec.salt, rec.iterations || PBKDF2_ITERS);
+          if (!safeEqual(curHash, rec.hash)) {
+            const e = new Error('Password saat ini salah.');
+            e.code = 'auth/wrong-password';
+            throw e;
+          }
+          const uname = String(newUsername || rec.username).trim();
+          if (uname.length < 3 || uname.length > 40) {
+            const e = new Error('Username harus 3–40 karakter.');
+            e.code = 'auth/invalid-username';
+            throw e;
+          }
+          if (newPassword && newPassword.length < 8) {
+            const e = new Error('Password baru minimal 8 karakter.');
+            e.code = 'auth/weak-password';
+            throw e;
+          }
+          const nextPass = newPassword || currentPassword;
+          const salt = randHex(16);
+          const hash = await deriveHash(nextPass, salt, PBKDF2_ITERS);
+          writeJson(localStorage, AUTH_KEY, { username: uname, salt, hash, iterations: PBKDF2_ITERS });
+          writeJson(sessionStorage, SESSION_KEY, { username: uname, token: randHex(16) });
+          notifyAuth();
+          return getSessionUser();
+        },
+        signOut: async () => {
+          sessionStorage.removeItem(SESSION_KEY);
+          notifyAuth();
+        }
+      };
+
+      const user = {
+        id: async () => getSessionUser()?.uid || null,
+        email: () => getSessionUser()?.username || '',
+        canEdit: async () => !!getSessionUser()
+      };
+
+      return { mode: 'local', db, assets, user, auth };
+    })();
+
+    return backendPromise;
+  };
+})();
