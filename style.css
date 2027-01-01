@@ -125,3 +125,4 @@ form{display:grid;gap:16px}.f{display:grid;gap:6px;font-size:14px;font-weight:50
 .bar2[hidden]{display:none}.sthead{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;margin-bottom:14px}.sthead>div{display:flex;gap:6px}.sthead [aria-pressed=true]{background:#0a0a0a;color:#fff;border-color:#0a0a0a}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:0 0 18px}.tiles>div{border:1px solid var(--line);border-radius:14px;padding:14px 16px}.tiles dt{color:var(--mute);font-size:13px}.tiles dd{margin:4px 0 0;font-size:28px;font-weight:600;line-height:1.15}.tiles[aria-busy]{opacity:.5}
 .pane .n{text-align:right;font-variant-numeric:tabular-nums}.stfoot{display:flex;gap:16px;align-items:center;margin-top:14px;font-size:13px}
+@media(max-width:760px){.ch h1{display:none}.cms-actions{flex:1;min-width:0;overflow-x:auto}.cms-actions button{flex:none;white-space:nowrap;height:36px!important;padding:0 12px;font-size:13px}}
