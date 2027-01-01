@@ -1,6 +1,22 @@
 {
   "things": [
     {
+      "name": "Soldier",
+      "slug": "soldier",
+      "description": "",
+      "tags": [],
+      "date": "2027-01-01",
+      "status": "live",
+      "source": "",
+      "cats": [
+        "professions"
+      ],
+      "image": "img/soldier-8fd544a8.png",
+      "order": -47,
+      "id": "ec4f53d240610106",
+      "thumb": "img/s/soldier-8fd544a8.png"
+    },
+    {
       "name": "UIUX Designer",
       "slug": "uiux-designer",
       "description": "",
