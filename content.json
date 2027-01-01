@@ -1,6 +1,22 @@
 {
   "things": [
     {
+      "name": "CEO",
+      "slug": "ceo",
+      "description": "",
+      "tags": [],
+      "date": "2027-01-01",
+      "status": "live",
+      "source": "",
+      "cats": [
+        "professions"
+      ],
+      "image": "img/ceo-c38c56f6.png",
+      "order": -56,
+      "id": "f030aec7231da19e",
+      "thumb": "img/s/ceo-c38c56f6.png"
+    },
+    {
       "name": "Farmer",
       "slug": "farmer",
       "description": "",
