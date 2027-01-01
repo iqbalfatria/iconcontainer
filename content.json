@@ -1,6 +1,22 @@
 {
   "things": [
     {
+      "name": "Lecture",
+      "slug": "lecture",
+      "description": "",
+      "tags": [],
+      "date": "2027-01-01",
+      "status": "live",
+      "source": "",
+      "cats": [
+        "professions"
+      ],
+      "image": "img/lecture-8953323e.png",
+      "order": -50,
+      "id": "696b305cc92f4c1d",
+      "thumb": "img/s/lecture-8953323e.png"
+    },
+    {
       "name": "Architect",
       "slug": "architect",
       "description": "",
