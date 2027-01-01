@@ -1,6 +1,22 @@
 {
   "things": [
     {
+      "name": "Architect",
+      "slug": "architect",
+      "description": "",
+      "tags": [],
+      "date": "2027-01-01",
+      "status": "live",
+      "source": "",
+      "cats": [
+        "professions"
+      ],
+      "image": "img/architect-33b785dc.png",
+      "order": -49,
+      "id": "1536f28fae84b489",
+      "thumb": "img/s/architect-33b785dc.png"
+    },
+    {
       "name": "Pilot",
       "slug": "pilot",
       "description": "",
