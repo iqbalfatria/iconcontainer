@@ -1,6 +1,22 @@
 {
   "things": [
     {
+      "name": "UIUX Designer",
+      "slug": "uiux-designer",
+      "description": "",
+      "tags": [],
+      "date": "2027-01-01",
+      "status": "live",
+      "source": "",
+      "cats": [
+        "professions"
+      ],
+      "image": "img/uiux-designer-b95f01cf.png",
+      "order": -46,
+      "id": "d5d80a6d12807865",
+      "thumb": "img/s/uiux-designer-b95f01cf.png"
+    },
+    {
       "name": "Designer",
       "slug": "designer",
       "description": "",
