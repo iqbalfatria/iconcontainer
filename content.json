@@ -1,6 +1,22 @@
 {
   "things": [
     {
+      "name": "Archeolog",
+      "slug": "archeolog",
+      "description": "",
+      "tags": [],
+      "date": "2027-01-01",
+      "status": "live",
+      "source": "",
+      "cats": [
+        "professions"
+      ],
+      "image": "img/archeolog-765483f3.png",
+      "order": -54,
+      "id": "bd61675be035f7ab",
+      "thumb": "img/s/archeolog-765483f3.png"
+    },
+    {
       "name": "Sailor",
       "slug": "sailor",
       "description": "",
