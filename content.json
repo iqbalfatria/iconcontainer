@@ -1,6 +1,22 @@
 {
   "things": [
     {
+      "name": "Student",
+      "slug": "student",
+      "description": "",
+      "tags": [],
+      "date": "2027-01-01",
+      "status": "live",
+      "source": "",
+      "cats": [
+        "professions"
+      ],
+      "image": "img/student-74bf4d9e.png",
+      "order": -51,
+      "id": "1a708995a083fd51",
+      "thumb": "img/s/student-74bf4d9e.png"
+    },
+    {
       "name": "Lecture",
       "slug": "lecture",
       "description": "",
