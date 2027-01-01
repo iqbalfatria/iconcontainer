@@ -1,6 +1,23 @@
 {
   "things": [
     {
+      "name": "Military base",
+      "slug": "military-base",
+      "description": "",
+      "tags": [],
+      "date": "2027-01-01",
+      "status": "live",
+      "source": "",
+      "cats": [
+        "work",
+        "dc8867ecfdd2b1a2"
+      ],
+      "image": "img/military-base-9c8a539b.png",
+      "order": -58,
+      "id": "f7d7bd54e8e1f398",
+      "thumb": "img/s/military-base-9c8a539b.png"
+    },
+    {
       "name": "Hospital",
       "slug": "hospital",
       "description": "",
