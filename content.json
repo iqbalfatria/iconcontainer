@@ -1,6 +1,21 @@
 {
   "things": [
     {
+      "name": "Tug Boat",
+      "slug": "tug-boat",
+      "description": "",
+      "tags": [],
+      "date": "2027-01-01",
+      "status": "live",
+      "source": "",
+      "cats": [
+        "vehicles"
+      ],
+      "image": "img/tug-boat-c54ad551.png",
+      "order": -28,
+      "id": "42464bd8b1a8bc0c"
+    },
+    {
       "name": "Cruise Ship",
       "slug": "cruise-ship",
       "description": "",
