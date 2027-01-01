@@ -9,6 +9,7 @@
   const SESSION_KEY = 'ic_admin_session_v1';
   const FAIL_KEY = 'ic_admin_fails_v1';
   const SEED_KEY = 'ic_local_seeded_v1';
+  const BASE_KEY = 'ic_published_base_v1';
   const DB_NAME = 'iconcontainer_local_db';
   const DB_VER = 1;
   const STORES = ['things', 'categories', 'requests', 'assets'];
@@ -103,6 +104,65 @@
   const putOne = (idb, store, val) => txOp(idb, store, 'readwrite', (os) => os.put(val));
   const delOne = (idb, store, id) => txOp(idb, store, 'readwrite', (os) => os.delete(id));
 
+  const withId = (r) => ({ ...r, id: String(r.id || r.slug || safeSlug(r.name)) });
+  // Bentuk JSON dengan urutan key tetap, untuk membandingkan isi dua entri
+  const stable = (v) =>
+    JSON.stringify(v, (k, x) =>
+      x && typeof x === 'object' && !Array.isArray(x)
+        ? Object.fromEntries(Object.keys(x).sort().map((key) => [key, x[key]]))
+        : x
+    );
+
+  // Samakan IndexedDB dengan content.json yang dipublikasikan, di setiap kunjungan.
+  // - Browser pengunjung (tanpa akun admin): isinya selalu mengikuti content.json.
+  // - Browser admin: hanya entri yang belum diubah di CMS yang ikut diperbarui. Entri yang
+  //   diubah, ditambah, atau dihapus di CMS dibiarkan. Acuannya content.json terakhir (BASE_KEY).
+  async function syncPublished(idb) {
+    let data;
+    try {
+      const res = await fetch('content.json', { cache: 'no-cache' });
+      if (!res.ok) return;
+      data = await res.json();
+    } catch {
+      return; // pakai data yang sudah tersimpan
+    }
+    const isAdminBrowser = !!localStorage.getItem(AUTH_KEY);
+    const next = { things: (data.things || []).map(withId), categories: (data.categories || []).map(withId) };
+    let base = readJson(localStorage, BASE_KEY);
+    // Browser admin dari versi lama belum punya acuan: anggap semua isinya sebagai perubahan lokal
+    if (!base && isAdminBrowser && localStorage.getItem(SEED_KEY)) base = next;
+
+    await new Promise((resolve, reject) => {
+      const tx = idb.transaction(['things', 'categories'], 'readwrite');
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'));
+      for (const name of ['things', 'categories']) {
+        const os = tx.objectStore(name);
+        if (!isAdminBrowser) {
+          os.clear();
+          for (const r of next[name]) os.put(r);
+          continue;
+        }
+        const req = os.getAll();
+        req.onsuccess = () => {
+          const local = new Map(req.result.map((r) => [r.id, r]));
+          const old = new Map(((base && base[name]) || []).map((r) => [r.id, r]));
+          const pub = new Map(next[name].map((r) => [r.id, r]));
+          const untouched = (id) => local.has(id) && old.has(id) && stable(local.get(id)) === stable(old.get(id));
+          for (const [id, r] of pub) if (untouched(id) || (!local.has(id) && !old.has(id))) os.put(r);
+          for (const id of old.keys()) if (!pub.has(id) && untouched(id)) os.delete(id);
+        };
+      }
+    });
+    try {
+      writeJson(localStorage, BASE_KEY, next);
+      localStorage.setItem(SEED_KEY, '1');
+    } catch {
+      // localStorage penuh: acuan lama tetap dipakai
+    }
+  }
+
   let backendPromise = null;
 
   window.initLocalBackend = function () {
@@ -113,29 +173,7 @@
       const listeners = { things: new Set(), categories: new Set(), requests: new Set() };
       const authListeners = new Set();
 
-      // Seed awal dari content.json sekali saja saat IndexedDB masih kosong
-      if (!localStorage.getItem(SEED_KEY)) {
-        const [exThings, exCats] = await Promise.all([getAll(idb, 'things'), getAll(idb, 'categories')]);
-        if (!exThings.length && !exCats.length) {
-          try {
-            const res = await fetch('content.json');
-            if (res.ok) {
-              const data = await res.json();
-              for (const t of data.things || []) {
-                const id = String(t.id || t.slug || randHex(6));
-                await putOne(idb, 'things', { ...t, id });
-              }
-              for (const c of data.categories || []) {
-                const id = String(c.id || safeSlug(c.name));
-                await putOne(idb, 'categories', { ...c, id });
-              }
-            }
-          } catch {
-            // Biarkan kosong jika content.json tidak bisa diakses
-          }
-        }
-        localStorage.setItem(SEED_KEY, '1');
-      }
+      await syncPublished(idb);
 
       async function hydrateAssetUrl(assetId) {
         if (!assetId) return '';

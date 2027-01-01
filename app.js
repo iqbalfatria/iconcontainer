@@ -8,7 +8,7 @@ const I=Object.fromEntries(Object.entries({
 const PIN=['#98FB98','#87CEEB','#DDA0DD','#FF9F9F','#C7E36B'];
 const S={things:[],cats:[],requests:[],q:'',cat:'all',list:[],ready:false}; let db=null,user=null,assets=null,downloads=null,canEdit=false,backendMode='static',authApi=null,authUser=null,authReady=false;
 const live=()=>S.things.filter(t=>t.status==='live');
-const src=t=>/^img\/[\w-]+\.png$/.test(t.image||'')?t.image:/^blob:/.test(t.image||'')?t.image:/^[\w-]+$/.test(t.image||'')?'/_blob/'+t.image:'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><rect x="1" y="1" width="7" height="7" rx="1.5" fill="#e4e2dd"/></svg>');
+const src=t=>/^img\/[\w-]+\.(png|jpe?g|webp|gif)$/.test(t.image||'')?t.image:/^blob:/.test(t.image||'')?t.image:/^[\w-]+$/.test(t.image||'')?'/_blob/'+t.image:'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><rect x="1" y="1" width="7" height="7" rx="1.5" fill="#e4e2dd"/></svg>');
 const srcUrl=t=>/^https:\/\/[^\s"'<>]+$/.test(t.source||'')?t.source:'',srcName=t=>new URL(srcUrl(t)).hostname.replace(/^www\./,'');
 const own=()=>live().filter(t=>!srcUrl(t)); // icons from another collection carry a credit and are never offered for download
 const used=c=>live().some(t=>(t.cats||[]).includes(c.id));

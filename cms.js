@@ -182,7 +182,7 @@ function table(){
  const n={things:S.things.length,categories:S.cats.length,requests:S.requests.filter(r=>!r.done).length},q=V.q.toLowerCase(),has=(...a)=>a.join(' ').toLowerCase().includes(q);
  cms.querySelector('.side').innerHTML=[['things','Icons'],['categories','Categories'],['requests','Requests']].map(([k,l])=>`<button data-tab="${k}" aria-current="${V.tab===k}">${l}<span>${n[k]}</span></button>`).join('');
  const nb=cms.querySelector('[data-new]');nb.hidden=V.tab==='requests';nb.textContent=V.tab==='things'?'New icon':'New category';$('#implab').hidden=V.tab!=='things'||!assets;
- $('#hint').textContent={things:'Import gambar dengan nama sesuai slug (misal: coffee-cup.png) untuk mengganti gambar ikon tersebut. File lain akan menjadi draft baru.',categories:'Kategori yang di-pin tampil sebagai tombol berwarna di kanvas (maksimal 5).',requests:'Permintaan ikon baru dan laporan gambar.'}[V.tab];
+ $('#hint').textContent={things:'Import gambar dengan nama sesuai slug (misal: coffee-cup.png) untuk mengganti gambar ikon tersebut. File lain akan menjadi ikon baru yang langsung tampil di kanvas. Ikon berstatus Draft tidak tampil.',categories:'Kategori yang di-pin tampil sebagai tombol berwarna di kanvas (maksimal 5).',requests:'Permintaan ikon baru dan laporan gambar.'}[V.tab];
  let h='';
  if(V.tab==='things')h=S.things.length?`<table><thead><tr><th>Image</th><th>Name</th><th class="hm">Slug</th><th class="hm">Categories</th><th class="hm">Date</th><th>Status</th></tr></thead><tbody>${S.things.filter(t=>has(t.name,t.slug,t.tags)).map(t=>`<tr data-id="${esc(t.id)}"><td><img src="${esc(src(t))}" alt="" loading="lazy"></td><td><button class="nm">${esc(t.name)}</button></td><td class="hm">${esc(t.slug)}</td><td class="hm">${esc((t.cats||[]).map(c=>catOf(c)?.name).filter(Boolean).join(', '))}</td><td class="hm">${esc(t.date)}</td><td><span class="st ${t.status==='live'?'':'draft'}">${t.status==='live'?'Live':'Draft'}</span></td></tr>`).join('')}</tbody></table>`:'<p style="color:var(--mute)">Belum ada ikon. Klik <b>New icon</b> atau <b>Import images</b> untuk mulai menambahkan.</p>';
  if(V.tab==='categories')h=S.cats.length?`<table><thead><tr><th>Name</th><th>Button label</th><th>Pinned</th><th>Icons</th></tr></thead><tbody>${S.cats.filter(c=>has(c.name)).map(c=>`<tr data-id="${esc(c.id)}"><td><button class="nm">${esc(c.name)}</button></td><td>${esc(c.pill)}</td><td>${c.pinned?'Yes':'No'}</td><td>${S.things.filter(t=>(t.cats||[]).includes(c.id)).length}</td></tr>`).join('')}</tbody></table>`:'<p style="color:var(--mute)">Belum ada kategori.</p>';
@@ -212,7 +212,7 @@ cms.addEventListener('click',async e=>{
 
 function open(id,saved){
  const isT=V.tab==='things',o=id?(isT?S.things:S.cats).find(x=>x.id===id):null;if(id&&!o)return;
- const v=saved||(isT?{name:o?.name||'',slug:o?.slug||'',description:o?.description||'',tags:(o?.tags||[]).join(', '),date:o?.date||today(),source:o?.source||'',status:o?.status||'draft',cats:o?.cats||[],image:o?.image||'',imagePath:o?.imagePath||''}:{name:o?.name||'',pill:o?.pill||'',pinned:!!o?.pinned});
+ const v=saved||(isT?{name:o?.name||'',slug:o?.slug||'',description:o?.description||'',tags:(o?.tags||[]).join(', '),date:o?.date||today(),source:o?.source||'',status:o?.status||'live',cats:o?.cats||[],image:o?.image||'',imagePath:o?.imagePath||''}:{name:o?.name||'',pill:o?.pill||'',pinned:!!o?.pinned});
  edit={id,isT,image:v.image,imagePath:v.imagePath||'',file:null};
  show(ed,head(o?o.name:isT?'New icon':'New category')+`<div class="db"><form id="edf">${isT?`<label class="drop"><img src="${esc(src({image:v.image}))}" alt=""><span><b>${v.image?'Replace image':'Add an image'}</b><br><small>${assets?'PNG, JPG, WebP, atau GIF (maks 5 MB)':'Uploads are not available in this view'}</small></span><input type="file" id="efile" accept="image/png,image/jpeg,image/webp,image/gif" ${assets?'':'disabled'}></label>`:''}
  <label class="f">Name<input id="ename" required maxlength="80" value="${esc(v.name)}"></label>${isT?`<label class="f">Slug<input id="eslug" maxlength="80" value="${esc(v.slug)}"><small>The end of the icon’s link: #icon-${esc(v.slug||'name')}</small></label>
@@ -272,10 +272,10 @@ async function bulk(files){
   try{
    const a=await assets.upload(f,s);
    if(t){const o=t.image,op=t.imagePath;await db.doc('things/'+t.id).update({image:a.id,imagePath:a.path||''});tidy(o,op,t.id);rep++}
-   else{const n=s.replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase());await db.collection('things').add({name:n,slug:s,image:a.id,imagePath:a.path||'',cats:[],tags:[],description:'',source:'',date:today(),status:'draft',order:--ord});add++}
+   else{const n=s.replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase());await db.collection('things').add({name:n,slug:s,image:a.id,imagePath:a.path||'',cats:[],tags:[],description:'',source:'',date:today(),status:'live',order:--ord});add++}
   }catch{bad++}
  }
- toast(`${rep} replaced, ${add} new ${add===1?'draft':'drafts'}${bad?`, ${bad} failed`:''}`);
+ toast(`${rep} replaced, ${add} new ${add===1?'icon':'icons'}${bad?`, ${bad} failed`:''}`);
 }
 
 // keep an open editor's typing when a new version reloads the page
