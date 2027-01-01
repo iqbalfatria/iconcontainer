@@ -1,5 +1,5 @@
 const PAGE_URL=''; // kosong = tombol share memakai alamat halaman yang sedang dibuka
-const CLOUD_URL='',CLOUD_KEY=''; // Project URL dan publishable key Supabase, lihat README. Kosong = statistik mati
+const CLOUD_URL='https://gfgzldbpoabjngglyezh.supabase.co',CLOUD_KEY=''; // Project URL dan publishable key Supabase, lihat README. Kosong = statistik mati
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const I=Object.fromEntries(Object.entries({
  plus:'<path d="M5 12h14M12 5v14"/>',menu:'<path d="M3 6h18M3 12h18M3 18h18"/>',x:'<path d="M18 6 6 18M6 6l12 12"/>',back:'<path d="m12 19-7-7 7-7M19 12H5"/>',
