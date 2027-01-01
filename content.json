@@ -1,6 +1,23 @@
 {
   "things": [
     {
+      "name": "Hospital",
+      "slug": "hospital",
+      "description": "",
+      "tags": [],
+      "date": "2027-01-01",
+      "status": "live",
+      "source": "",
+      "cats": [
+        "health",
+        "dc8867ecfdd2b1a2"
+      ],
+      "image": "img/hospital-dedbc8a3.png",
+      "order": -57,
+      "id": "c7ab654163a85b53",
+      "thumb": "img/s/hospital-dedbc8a3.png"
+    },
+    {
       "name": "CEO",
       "slug": "ceo",
       "description": "",
