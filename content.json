@@ -1,6 +1,22 @@
 {
   "things": [
     {
+      "name": "Sailor",
+      "slug": "sailor",
+      "description": "",
+      "tags": [],
+      "date": "2027-01-01",
+      "status": "live",
+      "source": "",
+      "cats": [
+        "professions"
+      ],
+      "image": "img/sailor-5d9a2805.png",
+      "order": -53,
+      "id": "e498e65174ef2b1b",
+      "thumb": "img/s/sailor-5d9a2805.png"
+    },
+    {
       "name": "Police",
       "slug": "police",
       "description": "",
