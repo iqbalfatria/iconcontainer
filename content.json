@@ -1,6 +1,21 @@
 {
   "things": [
     {
+      "name": "Main Battle Tank",
+      "slug": "main-battle-tank",
+      "description": "",
+      "tags": [],
+      "date": "2027-01-01",
+      "status": "live",
+      "source": "",
+      "cats": [
+        "vehicles"
+      ],
+      "image": "img/main-battle-tank-8ab7644d.png",
+      "order": -25,
+      "id": "3cb639e69e313eed"
+    },
+    {
       "name": "Rafale Jet Fighter",
       "slug": "rafale-jet-fighter",
       "description": "",
