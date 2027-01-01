@@ -1,6 +1,21 @@
 {
   "things": [
     {
+      "name": "Ferry Ship",
+      "slug": "ferry-ship",
+      "description": "",
+      "tags": [],
+      "date": "2027-01-01",
+      "status": "live",
+      "source": "",
+      "cats": [
+        "vehicles"
+      ],
+      "image": "img/ferry-ship-c3140195.png",
+      "order": -26,
+      "id": "01ccad9f2bcf8971"
+    },
+    {
       "name": "Main Battle Tank",
       "slug": "main-battle-tank",
       "description": "",
