@@ -40,7 +40,7 @@ function draw(){const w=innerWidth,h=innerHeight,cx=w/2+ox,cy=h/2+oy;world.style
  const x0=Math.floor((-cx/z-100)/C),x1=Math.ceil(((w-cx)/z+100)/C),y0=Math.floor((-cy/z-100)/C),y1=Math.ceil(((h-cy)/z+100)/C),keep=new Set();
  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const k=x+','+y,t=at(x,y);if(!t)continue;keep.add(k);if(cells.has(k))continue;
   const b=document.createElement('button');b.className='cell';b.dataset.slug=t.slug;b.setAttribute('aria-label',t.name);b.style.transform=`translate(${x*C-100}px,${y*C-100}px)`;
-  const i=new Image(),s=mini(t),f=src(t);if(s!==f){i.dataset.full=f;i.onerror=()=>{i.onerror=null;i.src=f}}i.src=s;i.alt='';i.draggable=false;b.append(i);world.append(b);cells.set(k,b)}
+  const i=new Image(),f=src(t),s=t.thumb||!/^img\//.test(f)?mini(t):f.replace(/^img\/(.+)\.\w+$/,'img/s/$1.webp');if(s!==f){i.dataset.full=f;i.onerror=()=>{i.onerror=null;i.src=f}}i.src=s;i.alt='';i.draggable=false;b.append(i);world.append(b);cells.set(k,b)}
  const sharp=z*160*devicePixelRatio>440; // zoomed in: the small copy would look soft
  cells.forEach((e,k)=>{if(!keep.has(k)){e.remove();cells.delete(k);return}
   const i=e.firstChild,f=i.dataset.full;if(sharp&&f){delete i.dataset.full;const n=new Image();n.onload=()=>{i.onerror=null;i.src=f};n.src=f}})}
