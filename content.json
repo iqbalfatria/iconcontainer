@@ -1,6 +1,22 @@
 {
   "things": [
     {
+      "name": "Pilot",
+      "slug": "pilot",
+      "description": "",
+      "tags": [],
+      "date": "2027-01-01",
+      "status": "live",
+      "source": "",
+      "cats": [
+        "professions"
+      ],
+      "image": "img/pilot-8472e9ee.png",
+      "order": -48,
+      "id": "09fda09f0fb464d9",
+      "thumb": "img/s/pilot-8472e9ee.png"
+    },
+    {
       "name": "Soldier",
       "slug": "soldier",
       "description": "",
