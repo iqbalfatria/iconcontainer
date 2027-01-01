@@ -18,6 +18,7 @@ Lalu buka http://localhost:8000. Jangan buka index.html dengan klik dua kali, ka
 | cms.js | CMS untuk ikon, kategori, dan permintaan |
 | content.json | Data ikon dan kategori |
 | img/ | Gambar ikon |
+| img/s/ | Salinan kecil (384 px) untuk kanvas, dibuat otomatis saat publish dari CMS |
 | jszip.min.js | Pustaka JSZip 3.10.1 untuk "download all" |
 
 ## Menambah ikon tanpa CMS

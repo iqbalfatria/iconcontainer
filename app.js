@@ -11,6 +11,8 @@ const S={things:[],cats:[],requests:[],q:'',cat:'all',list:[],ready:false}; let 
 const live=()=>S.things.filter(t=>t.status==='live');
 const src=t=>/^img\/[\w-]+\.(png|jpe?g|webp|gif)$/.test(t.image||'')?t.image:/^blob:/.test(t.image||'')?t.image:/^[\w-]+$/.test(t.image||'')?'/_blob/'+t.image:'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><rect x="1" y="1" width="7" height="7" rx="1.5" fill="#e4e2dd"/></svg>');
 const okUrl=u=>/^https:\/\/[^\s"'<>]+$/.test(u||'')&&URL.canParse(u),readHash=()=>{try{return decodeURIComponent(location.hash.slice(1))}catch{return ''}}; // malformed links count as no link
+// small copy for the canvas and lists; ignored when it belongs to an older image
+const mini=t=>{const m=/^img\/s\/([\w-]+)\.(png|webp)$/.exec(t.thumb||'');return m&&/^img\/([\w-]+)\.\w+$/.exec(t.image||'')?.[1]===m[1]?t.thumb:src(t)};
 const srcUrl=t=>okUrl(t.source)?t.source:'',srcName=t=>new URL(srcUrl(t)).hostname.replace(/^www\./,'');
 const own=()=>live().filter(t=>!srcUrl(t)); // icons from another collection carry a credit and are never offered for download
 const used=c=>live().some(t=>(t.cats||[]).includes(c.id));
@@ -38,8 +40,10 @@ function draw(){const w=innerWidth,h=innerHeight,cx=w/2+ox,cy=h/2+oy;world.style
  const x0=Math.floor((-cx/z-100)/C),x1=Math.ceil(((w-cx)/z+100)/C),y0=Math.floor((-cy/z-100)/C),y1=Math.ceil(((h-cy)/z+100)/C),keep=new Set();
  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const k=x+','+y,t=at(x,y);if(!t)continue;keep.add(k);if(cells.has(k))continue;
   const b=document.createElement('button');b.className='cell';b.dataset.slug=t.slug;b.setAttribute('aria-label',t.name);b.style.transform=`translate(${x*C-100}px,${y*C-100}px)`;
-  const i=new Image();i.src=src(t);i.alt='';i.draggable=false;b.append(i);world.append(b);cells.set(k,b)}
- cells.forEach((e,k)=>{if(!keep.has(k)){e.remove();cells.delete(k)}})}
+  const i=new Image(),s=mini(t),f=src(t);if(s!==f){i.dataset.full=f;i.onerror=()=>{i.onerror=null;i.src=f}}i.src=s;i.alt='';i.draggable=false;b.append(i);world.append(b);cells.set(k,b)}
+ const sharp=z*160*devicePixelRatio>440; // zoomed in: the small copy would look soft
+ cells.forEach((e,k)=>{if(!keep.has(k)){e.remove();cells.delete(k);return}
+  const i=e.firstChild,f=i.dataset.full;if(sharp&&f){delete i.dataset.full;const n=new Image();n.onload=()=>{i.onerror=null;i.src=f};n.src=f}})}
 const calm=matchMedia('(prefers-reduced-motion:reduce)');
 let last=0;function glide(t){const dt=Math.min(40,t-last||16);last=t;const f=Math.pow(.9,dt/16.7);ox+=vx*dt;oy+=vy*dt;vx*=f;vy*=f;draw();if(Math.hypot(vx,vy)>.01)raf=requestAnimationFrame(glide);else raf=0}
 function fling(){if(calm.matches)return;cancelAnimationFrame(raf);last=performance.now();raf=requestAnimationFrame(glide)}
@@ -132,7 +136,7 @@ function detail(slug){const t=live().find(x=>x.slug===slug),d=$('#detail');if(!t
  d.innerHTML=`<div class="tools">${window.speechSynthesis?`<button class="round" data-a="say" aria-label="Read aloud">${I.say}</button>`:''}<button class="round" data-a="share" aria-label="Copy link">${I.share}</button><button class="round" data-a="flag" aria-label="Report this image">${I.flag}</button><button class="round" data-a="back" aria-label="Close">${I.x}</button></div>
  <div class="hero"><img src="${esc(src(t))}" alt="${esc(t.name)}"><div class="info"><div class="tags">${(t.cats||[]).slice(0,1).map(k=>catOf(k)).filter(Boolean).map(k=>`<button class="tag" data-c="${esc(k.id)}">${esc(k.name.toLowerCase())}</button>`).join('')}${(t.tags||[]).map(g=>`<button class="tag" data-t="${esc(g)}">${esc(g)}</button>`).join('')}</div>
  <h1>${esc(t.name)}</h1><p>${esc(t.description)}</p>${srcUrl(t)?`<p class="by">Icon by <a href="${esc(srcUrl(t))}" target="_blank" rel="noopener">${esc(srcName(t))}</a></p>`:''}<div class="row"><button class="black" data-a="back">${I.back}${small?'Back':'Back to Grid'}</button>${downloads&&!srcUrl(t)?`<button class="black" data-a="dl">${I.dl}${small?'Download':'Download Image'}</button>`:''}</div></div></div>
- ${rel.length?`<div class="rel"><h2>Related Icons</h2><div class="grid">${rel.map(r=>`<a href="#icon-${esc(r.slug)}"><img src="${esc(src(r))}" alt="" loading="lazy">${esc(r.name)}</a>`).join('')}</div>${c?`<button class="more" data-c="${esc(c.id)}">More ${esc(c.name)} icons →</button>`:''}</div>`:''}`;
+ ${rel.length?`<div class="rel"><h2>Related Icons</h2><div class="grid">${rel.map(r=>`<a href="#icon-${esc(r.slug)}"><img src="${esc(mini(r))}" alt="" loading="lazy">${esc(r.name)}</a>`).join('')}</div>${c?`<button class="more" data-c="${esc(c.id)}">More ${esc(c.name)} icons →</button>`:''}</div>`:''}`;
  d.onclick=e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset.a;if(b.dataset.c)setCat(b.dataset.c,catOf(b.dataset.c).name);else if(b.dataset.t){S.cat='all';S.q=$('#q').value=b.dataset.t;go('');apply()}
   else({back:()=>go(''),share:()=>copy('icon-'+t.slug),flag:()=>ask('report',t),dl:()=>one(t),say:()=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t.name+'. '+t.description);u.lang='en';speechSynthesis.speak(u)}})[a]?.()};
  if(d.hidden||d.dataset.slug!==slug){track('view',slug);d.hidden=false;d.scrollTop=0;d.tabIndex=-1;d.focus({preventScroll:true})}d.dataset.slug=slug}

@@ -24,6 +24,7 @@
   const MAX_BYTES = 5 * 1024 * 1024; // batas setelah dikompres
   const MAX_INPUT_BYTES = 20 * 1024 * 1024; // batas file asli
   const MAX_SIDE = 1024; // sisi terpanjang dalam piksel, cukup tajam untuk halaman detail di layar retina
+  const THUMB_SIDE = 384; // salinan kecil untuk kanvas, di img/s/
   const QUALITY = 0.85;
   const PBKDF2_ITERS = 600000; // anjuran OWASP untuk PBKDF2-SHA256
   const MAX_FAILS = 5;
@@ -78,6 +79,34 @@
     // Browser tanpa encoder WebP (misalnya Safari) mengembalikan PNG: pakai format aslinya
     if (out?.type !== 'image/webp') out = await encode(file.type === 'image/jpeg' ? 'image/jpeg' : 'image/png');
     return out && out.size < file.size ? out : file;
+  }
+
+  // Salinan kecil untuk kanvas. Gambar bergerak dan gambar yang sudah kecil tidak dibuatkan.
+  async function thumbnail(blob) {
+    try {
+      if (await isAnimated(blob)) return null;
+      const bmp = await createImageBitmap(blob);
+      const k = Math.min(1, THUMB_SIDE / Math.max(bmp.width, bmp.height));
+      let canvas = null;
+      // Perkecil bertahap (paling banyak setengahnya tiap langkah) supaya tetap halus
+      for (let s = Math.max(k, 0.5), from = bmp; ; s = Math.max(k, s / 2)) {
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(bmp.width * s));
+        c.height = Math.max(1, Math.round(bmp.height * s));
+        const ctx = c.getContext('2d');
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(from, 0, 0, c.width, c.height);
+        canvas = from = c;
+        if (s <= k) break;
+      }
+      bmp.close();
+      const encode = (type) => new Promise((resolve) => canvas.toBlob(resolve, type, QUALITY));
+      let out = await encode('image/webp');
+      if (out?.type !== 'image/webp') out = await encode('image/png');
+      return out && out.size < blob.size * 0.7 ? out : null;
+    } catch {
+      return null; // kanvas memakai gambar aslinya
+    }
   }
 
   async function deriveHash(password, saltHex, iters = PBKDF2_ITERS) {
@@ -382,14 +411,14 @@
       };
 
       // Isi yang dipublikasikan: semua ikon Live beserta gambarnya
-      async function collect(skipImage = () => false) {
+      async function collect(skipImage = () => false, thumbs = new Map()) {
         const byOrder = (a, b) => (a.order ?? 1e9) - (b.order ?? 1e9);
         const all = await getAll(idb, 'things');
         const live = all.filter((t) => t.status === 'live').sort(byOrder); // draft tidak boleh ikut terpublikasi
         const files = [], things = [];
         let skipped = 0;
         for (const t of live) {
-          const { imagePath, ...rest } = t;
+          const { imagePath, thumb, ...rest } = t;
           if (/^blob:/.test(rest.image || '')) rest.image = '';
           const rec = imagePath && imagePath.startsWith('local:') ? await getOne(idb, 'assets', imagePath) : null;
           if (rec?.blob && skipImage(t)) {
@@ -401,6 +430,15 @@
             rest.image = `img/${safeSlug(t.slug || t.name)}-${hash}.${extFromType(rec.type || rec.blob.type)}`;
             files.push({ path: rest.image, blob: rec.blob });
           }
+          // Pakai lagi salinan kecil yang sudah terpublikasi; buat baru hanya untuk gambar baru
+          if (thumbs.has(rest.image)) rest.thumb = thumbs.get(rest.image);
+          else if (rec?.blob && rest.image) {
+            const small = await thumbnail(rec.blob);
+            if (small) {
+              rest.thumb = `img/s/${rest.image.slice(4).replace(/\.\w+$/, '')}.${extFromType(small.type)}`;
+              files.push({ path: rest.thumb, blob: small });
+            }
+          } else if (thumb && !imagePath) rest.thumb = thumb;
           things.push(rest);
         }
         const categories = (await getAll(idb, 'categories')).sort(byOrder);
@@ -413,7 +451,18 @@
         const remoteText = await gh(`/contents/content.json?ref=${head}`, { raw: true });
         const remote = JSON.parse(remoteText);
         await mergePublished(idb, remote); // ambil dulu perubahan di GitHub yang belum ada di sini
-        const { text, files, skipped } = await collect(noShare);
+        let inRepo = null;
+        const repoFiles = async () => (inRepo ||= new Set((await gh(`/git/trees/${baseTree}?recursive=1`)).tree.map((x) => x.path)));
+        const thumbs = new Map();
+        for (const { image, thumb } of remote.things || []) {
+          if (!image) continue;
+          // Penandanya bisa hilang karena publish dari tab CMS versi lama, sedangkan filenya masih ada
+          const base = `img/s/${image.slice(4).replace(/\.\w+$/, '')}`;
+          const has = thumb ? null : await repoFiles();
+          const found = thumb || [`${base}.webp`, `${base}.png`].find((p) => has.has(p));
+          if (found) thumbs.set(image, found);
+        }
+        const { text, files, skipped } = await collect(noShare, thumbs);
         const done = async (changed) => {
           const d = JSON.parse(text);
           writeJson(localStorage, BASE_KEY, { things: d.things.map(withId), categories: d.categories.map(withId) });
@@ -422,8 +471,8 @@
           return { changed, skipped };
         };
         if (text === remoteText) return done(false);
-        const was = new Set((remote.things || []).map((t) => t.image).filter((p) => /^img\/[\w-]+\.\w+$/.test(p || '')));
-        const now = new Set(JSON.parse(text).things.map((t) => t.image));
+        const was = new Set((remote.things || []).flatMap((t) => [t.image, t.thumb]).filter((p) => /^img\/(s\/)?[\w-]+\.\w+$/.test(p || '')));
+        const now = new Set(JSON.parse(text).things.flatMap((t) => [t.image, t.thumb]));
         const tree = [{ path: 'content.json', mode: '100644', type: 'blob', content: text }];
         for (const f of files) {
           if (was.has(f.path)) continue;
@@ -432,8 +481,7 @@
         }
         const old = [...was].filter((p) => !now.has(p));
         if (old.length) {
-          const full = await gh(`/git/trees/${baseTree}?recursive=1`);
-          const exists = new Set(full.tree.map((x) => x.path));
+          const exists = await repoFiles();
           for (const p of old) if (exists.has(p)) tree.push({ path: p, mode: '100644', type: 'blob', sha: null });
         }
         const newTree = await gh('/git/trees', { body: { base_tree: baseTree, tree } });
