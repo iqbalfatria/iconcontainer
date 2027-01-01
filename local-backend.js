@@ -15,7 +15,7 @@
   const STORES = ['things', 'categories', 'requests', 'assets'];
   const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
   const MAX_BYTES = 5 * 1024 * 1024;
-  const PBKDF2_ITERS = 100000;
+  const PBKDF2_ITERS = 600000; // anjuran OWASP untuk PBKDF2-SHA256
   const MAX_FAILS = 5;
   const LOCK_MS = 30000;
 
@@ -151,7 +151,7 @@
           const pub = new Map(next[name].map((r) => [r.id, r]));
           const untouched = (id) => local.has(id) && old.has(id) && stable(local.get(id)) === stable(old.get(id));
           for (const [id, r] of pub) if (untouched(id) || (!local.has(id) && !old.has(id))) os.put(r);
-          for (const id of old.keys()) if (!pub.has(id) && untouched(id)) os.delete(id);
+          for (const id of old.keys()) if (!pub.has(id) && untouched(id) && local.get(id).status !== 'draft') os.delete(id);
         };
       }
     });
@@ -301,7 +301,8 @@
             });
           }
           const zip = new JSZip();
-          const things = await getAll(idb, 'things');
+          const all = await getAll(idb, 'things');
+          const things = all.filter((t) => t.status === 'live'); // draft tidak boleh ikut terpublikasi
           const categories = await getAll(idb, 'categories');
           const cleanThings = [];
           for (const t of things.sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9))) {
@@ -319,7 +320,7 @@
           }
           const cleanCats = categories.sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9));
           zip.file('content.json', JSON.stringify({ things: cleanThings, categories: cleanCats }, null, 2) + '\n');
-          return zip.generateAsync({ type: 'blob' });
+          return { blob: await zip.generateAsync({ type: 'blob' }), drafts: all.length - things.length };
         }
       };
 
@@ -413,6 +414,12 @@
             throw e;
           }
           clearFails();
+          if ((rec.iterations || 0) < PBKDF2_ITERS) {
+            // Akun dari versi lama: simpan ulang password yang sama dengan hash yang lebih kuat
+            const salt = randHex(16);
+            const stronger = await deriveHash(String(password), salt, PBKDF2_ITERS);
+            writeJson(localStorage, AUTH_KEY, { username: rec.username, salt, hash: stronger, iterations: PBKDF2_ITERS });
+          }
           writeJson(sessionStorage, SESSION_KEY, { username: rec.username, token: randHex(16) });
           notifyAuth();
           return getSessionUser();

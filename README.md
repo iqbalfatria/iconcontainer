@@ -35,9 +35,13 @@ Halaman admin tersedia di **`#admin`** (atau **`#cms`**) dan disembunyikan dari 
 - **Pertama kali dibuka** di sebuah browser: Anda akan diminta membuat **username** dan **password** admin (password disimpan dalam bentuk hash **PBKDF2-SHA256** dengan salt di `localStorage`, tidak ada password hardcoded di kode situs).
 - **Kunjungan berikutnya**: Login memakai username & password tersebut (sesi otomatis berakhir saat tab ditutup atau klik **Keluar**).
 - **Ganti username / password**: klik tombol **Akun** di header CMS.
-- **Penyimpanan & Export**: ikon, gambar (PNG/JPG/WebP/GIF maks 5 MB), kategori, dan request disimpan di **IndexedDB** browser. Klik **Export ZIP** untuk mengunduh `content.json` beserta folder `img/` agar bisa di-push ke GitHub dan tampil untuk semua pengunjung.
+- **Penyimpanan & Export**: ikon, gambar (PNG/JPG/WebP/GIF maks 5 MB), kategori, dan request disimpan di **IndexedDB** browser. Klik **Export ZIP** untuk mengunduh `content.json` beserta folder `img/` agar bisa di-push ke GitHub dan tampil untuk semua pengunjung. Ikon berstatus Draft tidak ikut di-export dan hanya tersimpan di browser tersebut.
 
 > **Catatan keamanan & keterbatasan situs statis:** Karena GitHub Pages tidak memiliki server backend, autentikasi lokal hanya mengunci tampilan UI di browser tersebut (bukan keamanan server-side) dan data baru tersimpan secara lokal sampai di-export & di-push ke GitHub. Jika nantinya membutuhkan keamanan server penuh dan sinkronisasi multi-pengguna otomatis, gunakan backend dengan autentikasi server.
+
+## Content Security Policy
+
+`index.html` membatasi asal skrip, gaya, gambar, dan koneksi lewat tag `<meta http-equiv="Content-Security-Policy">`. Kalau menambah layanan luar (misalnya Supabase atau analytics), tambahkan alamatnya di sana. Hapus tag itu kalau halaman ini dipublikasikan di claude.ai, karena skrip bawaannya bisa ikut terblokir.
 
 ## Pengaturan zoom
 

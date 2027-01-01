@@ -160,7 +160,7 @@ window.renderCms=()=>{
   const hdrExtra=backendMode==='local'
    ?`${uname?`<span class="cms-user" title="${esc(uname)}">${esc(uname)}</span>`:''}<button class="ghost" id="cmsexp" type="button">Export ZIP</button><button class="ghost" id="cmsacc" type="button">Akun</button><button class="ghost" id="cmsout" type="button">Keluar</button>`
    :'<claude-share></claude-share>';
-  cms.innerHTML=`<header class="ch"><h1>IconContainer CMS</h1><div class="cms-actions">${hdrExtra}<button class="ghost" data-x>Lihat situs</button></div></header><nav class="side" aria-label="Collections"></nav><div class="pane">${backendMode==='local'?'<div class="local-banner">Mode Lokal: perubahan &amp; gambar tersimpan di browser ini. Klik <b>Export ZIP</b> untuk mengunduh <code>content.json</code> + folder <code>img/</code> dan push ke GitHub agar terlihat semua pengunjung.</div>':''}<div class="bar2"><input class="find" id="cmsq" type="search" aria-label="Search this collection" placeholder="Search"><label class="ghost" id="implab" style="cursor:pointer">Import images<input id="imp" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden></label><button class="black" data-new></button></div><p id="hint" style="color:var(--mute);margin-bottom:12px"></p><div id="tbl"></div></div>`;
+  cms.innerHTML=`<header class="ch"><h1>IconContainer CMS</h1><div class="cms-actions">${hdrExtra}<button class="ghost" data-x>Lihat situs</button></div></header><nav class="side" aria-label="Collections"></nav><div class="pane">${backendMode==='local'?'<div class="local-banner">Mode Lokal: perubahan &amp; gambar tersimpan di browser ini. Klik <b>Export ZIP</b> untuk mengunduh <code>content.json</code> + folder <code>img/</code> dan push ke GitHub agar terlihat semua pengunjung. Ikon Draft tidak ikut di-export dan hanya ada di browser ini.</div>':''}<div class="bar2"><input class="find" id="cmsq" type="search" aria-label="Search this collection" placeholder="Search"><label class="ghost" id="implab" style="cursor:pointer">Import images<input id="imp" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden></label><button class="black" data-new></button></div><p id="hint" style="color:var(--mute);margin-bottom:12px"></p><div id="tbl"></div></div>`;
   $('#cmsq').oninput=e=>{V.q=e.target.value;table()};
   $('#imp').onchange=e=>{const f=[...e.target.files];e.target.value='';bulk(f)};
   $('#cmsout')?.addEventListener('click',async()=>{await authApi?.signOut();built=false;toast('Berhasil keluar')});
@@ -168,9 +168,9 @@ window.renderCms=()=>{
   $('#cmsexp')?.addEventListener('click',async e=>{
    const b=e.currentTarget;b.disabled=true;b.textContent='Menyiapkan…';
    try{
-    const blob=await assets.exportZip();
+    const {blob,drafts}=await assets.exportZip();
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='iconcontainer-export.zip';a.click();
-    setTimeout(()=>URL.revokeObjectURL(a.href),5000);toast('ZIP berhasil diunduh');
+    setTimeout(()=>URL.revokeObjectURL(a.href),5000);toast(drafts?`ZIP berhasil diunduh, tanpa ${drafts} draft`:'ZIP berhasil diunduh');
    }catch{toast('Gagal membuat file ZIP')}
    b.disabled=false;b.textContent='Export ZIP';
   });
@@ -242,7 +242,7 @@ async function save2(){
  const b=ed.querySelector('.black'),er=ed.querySelector('.err'),v=vals(),old=edit.image,oldPath=edit.imagePath;er.hidden=true;
  const no=m=>{er.textContent=m;er.hidden=false;b.disabled=false;b.textContent='Save';er.scrollIntoView({block:'nearest'})};
  if(!db)return no('The CMS is not connected in this view.');
- if(edit.isT&&v.source&&!/^https:\/\/[^\s"'<>]+$/.test(v.source))return no('Source link harus diawali dengan https://');
+ if(edit.isT&&v.source&&!okUrl(v.source))return no('Source link harus berupa alamat lengkap yang diawali https://');
  b.disabled=true;b.textContent='Saving…';
  try{
   if(edit.isT){

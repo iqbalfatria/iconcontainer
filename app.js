@@ -9,7 +9,8 @@ const PIN=['#98FB98','#87CEEB','#DDA0DD','#FF9F9F','#C7E36B'];
 const S={things:[],cats:[],requests:[],q:'',cat:'all',list:[],ready:false}; let db=null,user=null,assets=null,downloads=null,canEdit=false,backendMode='static',authApi=null,authUser=null,authReady=false;
 const live=()=>S.things.filter(t=>t.status==='live');
 const src=t=>/^img\/[\w-]+\.(png|jpe?g|webp|gif)$/.test(t.image||'')?t.image:/^blob:/.test(t.image||'')?t.image:/^[\w-]+$/.test(t.image||'')?'/_blob/'+t.image:'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><rect x="1" y="1" width="7" height="7" rx="1.5" fill="#e4e2dd"/></svg>');
-const srcUrl=t=>/^https:\/\/[^\s"'<>]+$/.test(t.source||'')?t.source:'',srcName=t=>new URL(srcUrl(t)).hostname.replace(/^www\./,'');
+const okUrl=u=>/^https:\/\/[^\s"'<>]+$/.test(u||'')&&URL.canParse(u),readHash=()=>{try{return decodeURIComponent(location.hash.slice(1))}catch{return ''}}; // malformed links count as no link
+const srcUrl=t=>okUrl(t.source)?t.source:'',srcName=t=>new URL(srcUrl(t)).hostname.replace(/^www\./,'');
 const own=()=>live().filter(t=>!srcUrl(t)); // icons from another collection carry a credit and are never offered for download
 const used=c=>live().some(t=>(t.cats||[]).includes(c.id));
 const catOf=id=>S.cats.find(c=>c.id===id);
@@ -131,7 +132,7 @@ function detail(slug){const t=live().find(x=>x.slug===slug),d=$('#detail');if(!t
 
 /* ---------- routes ---------- */
 function go(h){if(h)location.hash=h;else{history.replaceState(null,'',location.pathname+location.search);route()}}
-function route(){const h=decodeURIComponent(location.hash.slice(1)),inCms=h==='cms'||h==='admin';if(!h.startsWith('icon-')){$('#detail').hidden=true;window.speechSynthesis?.cancel()}
+function route(){const h=readHash(),inCms=h==='cms'||h==='admin';if(!h.startsWith('icon-')){$('#detail').hidden=true;window.speechSynthesis?.cancel()}
  $('#cms').hidden=!inCms;if(h.startsWith('icon-'))detail(h.slice(5));else if(inCms)window.renderCms?.();
  else if(h.startsWith('category-')&&S.ready){const id=h.slice(9),c=catOf(id);if(c||id==='latest')setCat(id,c?.name||id)}}
 addEventListener('hashchange',route);
@@ -161,7 +162,7 @@ async function start(){pills();zoomTo(ZHOME,innerWidth/2,innerHeight/2);
    authApi.onAuthStateChanged(async u=>{authUser=u;canEdit=u?await authApi.isAdmin(u):false;authReady=true;
     $('#cmsbtn').hidden=!canEdit;watchThingsLocal(ok,bad);
     if(canEdit)watchRequests();else stopReqs();
-    const h=decodeURIComponent(location.hash.slice(1));if(h==='cms'||h==='admin')window.renderCms?.()});
+    const h=readHash();if(h==='cms'||h==='admin')window.renderCms?.()});
    route();return}
  }
  use('user').then(async u=>{user=u;canEdit=!!(await u?.canEdit?.());authReady=true;$('#cmsbtn').hidden=!canEdit;if(canEdit)watchRequests();route()});
