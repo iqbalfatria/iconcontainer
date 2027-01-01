@@ -48,6 +48,10 @@ Halaman admin tersedia di **`#admin`** (atau **`#cms`**) dan disembunyikan dari 
 
 Repo dan branch tujuan diatur di `GH_API` dan `GH_BRANCH` pada local-backend.js.
 
+## Statistik pengunjung
+
+Kunjungan, ikon yang dilihat, dan unduhan dicatat di GoatCounter tanpa cookie, lalu ditampilkan di tab **Analytics** pada CMS. Untuk mengaktifkannya, buat akun di https://www.goatcounter.com, isi `STATS_SITE` di app.js, lalu tambahkan alamat yang sama ke `connect-src` di index.html. Token baca statistik diisi lewat CMS, bukan di kode. Browser yang punya akun admin tidak ikut dihitung.
+
 ## Paste gambar
 
 Di CMS, gambar yang di-copy bisa langsung di-paste (Ctrl+V atau Cmd+V). Di formulir ikon, gambarnya masuk ke ikon itu. Di daftar ikon, formulir ikon baru terbuka dengan gambarnya. Beberapa file sekaligus diproses seperti **Import images**.

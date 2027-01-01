@@ -1,4 +1,5 @@
 const PAGE_URL=''; // kosong = tombol share memakai alamat halaman yang sedang dibuka
+const STATS_SITE=''; // alamat GoatCounter, misalnya https://kode.goatcounter.com. Kosong = statistik mati
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const I=Object.fromEntries(Object.entries({
  plus:'<path d="M5 12h14M12 5v14"/>',menu:'<path d="M3 6h18M3 12h18M3 18h18"/>',x:'<path d="M18 6 6 18M6 6l12 12"/>',back:'<path d="m12 19-7-7 7-7M19 12H5"/>',
@@ -6,7 +7,7 @@ const I=Object.fromEntries(Object.entries({
  say:'<path d="M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>',flag:'<path d="M4 22V3h15l-3 6 3 6H4"/>',grid:'<path d="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z"/>',wand:'<path d="m3 21 12-12M15 4V2M15 14v-2M8 9h2M20 9h2M18 12l1 1M18 6l1-1"/>',ext:'<path d="M7 17 17 7M8 7h9v9"/>'
 }).map(([k,v])=>[k,`<svg viewBox="0 0 24 24" aria-hidden="true">${v}</svg>`]));
 const PIN=['#98FB98','#87CEEB','#DDA0DD','#FF9F9F','#C7E36B'];
-const S={things:[],cats:[],requests:[],q:'',cat:'all',list:[],ready:false}; let db=null,user=null,assets=null,downloads=null,canEdit=false,backendMode='static',authApi=null,publisher=null,authUser=null,authReady=false;
+const S={things:[],cats:[],requests:[],q:'',cat:'all',list:[],ready:false}; let db=null,user=null,assets=null,downloads=null,canEdit=false,backendMode='static',authApi=null,publisher=null,stats=null,authUser=null,authReady=false;
 const live=()=>S.things.filter(t=>t.status==='live');
 const src=t=>/^img\/[\w-]+\.(png|jpe?g|webp|gif)$/.test(t.image||'')?t.image:/^blob:/.test(t.image||'')?t.image:/^[\w-]+$/.test(t.image||'')?'/_blob/'+t.image:'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><rect x="1" y="1" width="7" height="7" rx="1.5" fill="#e4e2dd"/></svg>');
 const okUrl=u=>/^https:\/\/[^\s"'<>]+$/.test(u||'')&&URL.canParse(u),readHash=()=>{try{return decodeURIComponent(location.hash.slice(1))}catch{return ''}}; // malformed links count as no link
@@ -14,6 +15,9 @@ const srcUrl=t=>okUrl(t.source)?t.source:'',srcName=t=>new URL(srcUrl(t)).hostna
 const own=()=>live().filter(t=>!srcUrl(t)); // icons from another collection carry a credit and are never offered for download
 const used=c=>live().some(t=>(t.cats||[]).includes(c.id));
 const catOf=id=>S.cats.find(c=>c.id===id);
+// visitor statistics: no cookies, and the admin's own browser is not counted
+function track(path,title,event=true){if(!STATS_SITE||localStorage.getItem('ic_admin_auth_v1')||window!==top||/^(localhost|127\.)/.test(location.hostname))return;
+ const u=STATS_SITE+'/count?'+new URLSearchParams({p:path,t:title,e:event,s:screen.width,b:navigator.webdriver?153:0,r:event?'':document.referrer,rnd:Math.random().toString(36).slice(2,7)});try{navigator.sendBeacon?.(u)||fetch(u,{mode:'no-cors',keepalive:true}).catch(()=>{})}catch{}}
 let tt;function toast(m){const e=$('#toast');e.textContent=m;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),3200)}
 
 /* ---------- endless canvas ---------- */
@@ -113,11 +117,11 @@ $('#shareq').onclick=()=>copy(S.cat!=='all'?'category-'+S.cat:'');
 // outside claude.ai there is no downloads service, so the browser saves the file itself
 const browserSave={save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000)}};
 const bytes=async t=>{const r=await fetch(src(t));if(!r.ok)throw Error('image');return r.blob()}, ext=b=>({'image/jpeg':'jpg','image/webp':'webp','image/svg+xml':'svg','image/gif':'gif'})[b.type]||'png';
-async function save(filename,data){try{await downloads.save({filename,data});toast('Saved')}catch(e){if(e?.code!=='declined')toast('The download did not go through')}}
-async function one(t){try{const b=await bytes(t);await save(t.slug+'.'+ext(b),b)}catch{toast('The image could not be loaded')}}
+async function save(filename,data){try{await downloads.save({filename,data});toast('Saved');return true}catch(e){if(e?.code!=='declined')toast('The download did not go through')}}
+async function one(t){try{const b=await bytes(t);if(await save(t.slug+'.'+ext(b),b))track('download-'+t.slug,t.name)}catch{toast('The image could not be loaded')}}
 const lib=()=>window.JSZip?Promise.resolve():new Promise((r,j)=>{const s=document.createElement('script');s.src='jszip.min.js';s.onload=r;s.onerror=j;document.head.append(s)});
 async function zip(){const b=$('#dlall');if(b.disabled)return;b.disabled=true;try{await lib();const z=new JSZip(),l=own();let n=0;for(const t of l){const d=await bytes(t);z.file(t.slug+'.'+ext(d),d);b.textContent=`${++n} of ${l.length}`}
- await save('iconcontainer.zip',await z.generateAsync({type:'blob'}))}catch{toast('The collection could not be packed')}b.textContent='download all';b.disabled=false}
+ if(await save('iconcontainer.zip',await z.generateAsync({type:'blob'})))track('download-all','Download all')}catch{toast('The collection could not be packed')}b.textContent='download all';b.disabled=false}
 $('#dlall').onclick=zip;
 
 /* ---------- detail ---------- */
@@ -130,7 +134,7 @@ function detail(slug){const t=live().find(x=>x.slug===slug),d=$('#detail');if(!t
  ${rel.length?`<div class="rel"><h2>Related Icons</h2><div class="grid">${rel.map(r=>`<a href="#icon-${esc(r.slug)}"><img src="${esc(src(r))}" alt="" loading="lazy">${esc(r.name)}</a>`).join('')}</div>${c?`<button class="more" data-c="${esc(c.id)}">More ${esc(c.name)} icons →</button>`:''}</div>`:''}`;
  d.onclick=e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset.a;if(b.dataset.c)setCat(b.dataset.c,catOf(b.dataset.c).name);else if(b.dataset.t){S.cat='all';S.q=$('#q').value=b.dataset.t;go('');apply()}
   else({back:()=>go(''),share:()=>copy('icon-'+t.slug),flag:()=>ask('report',t),dl:()=>one(t),say:()=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t.name+'. '+t.description);u.lang='en';speechSynthesis.speak(u)}})[a]?.()};
- if(d.hidden||d.dataset.slug!==slug){d.hidden=false;d.scrollTop=0;d.tabIndex=-1;d.focus({preventScroll:true})}d.dataset.slug=slug}
+ if(d.hidden||d.dataset.slug!==slug){track('view-'+slug,t.name);d.hidden=false;d.scrollTop=0;d.tabIndex=-1;d.focus({preventScroll:true})}d.dataset.slug=slug}
 
 /* ---------- routes ---------- */
 function go(h){if(h)location.hash=h;else{history.replaceState(null,'',location.pathname+location.search);route()}}
@@ -148,14 +152,14 @@ function stopReqs(){if(unsubReqs){unsubReqs();unsubReqs=null}wr=false;S.requests
 function watchThingsLocal(ok,bad){if(unsubThings){unsubThings();unsubThings=null}
  const q=canEdit?db.collection('things').limit(1000):db.collection('things').where('status','==','live').limit(1000);
  unsubThings=q.onSnapshot(s=>ok('things',s),bad)}
-async function start(){pills();zoomTo(ZHOME,innerWidth/2,innerHeight/2);
+async function start(){pills();track('/','IconContainer',false);zoomTo(ZHOME,innerWidth/2,innerHeight/2);
  const use=n=>window.claude?.use?window.claude.use(n).catch(()=>null):Promise.resolve(null);
  use('downloads').then(d=>{downloads=d||(window.claude?.use?null:browserSave);$('#dlall').hidden=!(d&&own().length);if(!$('#detail').hidden)route()});
  use('assets').then(a=>{if(a)assets=a});
  const claudeDb=await use('db');
  if(!claudeDb&&window.initLocalBackend){
   const loc=await window.initLocalBackend().catch(()=>null);
-  if(loc){backendMode='local';db=loc.db;assets=loc.assets;user=loc.user;authApi=loc.auth;publisher=loc.publisher;
+  if(loc){backendMode='local';db=loc.db;assets=loc.assets;user=loc.user;authApi=loc.auth;publisher=loc.publisher;stats=loc.stats;
    loc.onUpdate(n=>{if(n&&$('#cms').hidden)toast(n===1?'1 new icon added':n+' new icons added')});
    const got={};
    const ok=(k,s)=>{S[k]=rows(s);got[k]=true;if(got.things&&got.cats){note('');S.ready=true}refresh()};
