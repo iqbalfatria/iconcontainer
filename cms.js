@@ -1,6 +1,7 @@
 { // Built-in CMS + Local Username/Password Authentication (no Firebase).
 const V={tab:'things',q:''},cms=$('#cms'),ed=$('#editor');let built=false,edit=null,authMode='';
 const slugify=s=>s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+const size=n=>n<1048576?Math.max(1,Math.round(n/1024))+' KB':(n/1048576).toFixed(1)+' MB',shrunk=(a,b)=>b<a?`gambar dikompres ${size(a)} → ${size(b)}`:'';
 const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
 const unique=(s,id)=>{let n=s||'icon',i=2;while(S.things.some(t=>t.slug===n&&t.id!==id))n=s+'-'+i++;return n};
 const lockSvg='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
@@ -214,7 +215,7 @@ function open(id,saved){
  const isT=V.tab==='things',o=id?(isT?S.things:S.cats).find(x=>x.id===id):null;if(id&&!o)return;
  const v=saved||(isT?{name:o?.name||'',slug:o?.slug||'',description:o?.description||'',tags:(o?.tags||[]).join(', '),date:o?.date||today(),source:o?.source||'',status:o?.status||'live',cats:o?.cats||[],image:o?.image||'',imagePath:o?.imagePath||''}:{name:o?.name||'',pill:o?.pill||'',pinned:!!o?.pinned});
  edit={id,isT,image:v.image,imagePath:v.imagePath||'',file:null};
- show(ed,head(o?o.name:isT?'New icon':'New category')+`<div class="db"><form id="edf">${isT?`<label class="drop"><img src="${esc(src({image:v.image}))}" alt=""><span><b>${v.image?'Replace image':'Add an image'}</b><br><small>${assets?'PNG, JPG, WebP, atau GIF (maks 5 MB)':'Uploads are not available in this view'}</small></span><input type="file" id="efile" accept="image/png,image/jpeg,image/webp,image/gif" ${assets?'':'disabled'}></label>`:''}
+ show(ed,head(o?o.name:isT?'New icon':'New category')+`<div class="db"><form id="edf">${isT?`<label class="drop"><img src="${esc(src({image:v.image}))}" alt=""><span><b>${v.image?'Replace image':'Add an image'}</b><br><small>${assets?(backendMode==='local'?'PNG, JPG, WebP, atau GIF (maks 20 MB), dikompres otomatis':'PNG, JPG, WebP, atau GIF (maks 5 MB)'):'Uploads are not available in this view'}</small></span><input type="file" id="efile" accept="image/png,image/jpeg,image/webp,image/gif" ${assets?'':'disabled'}></label>`:''}
  <label class="f">Name<input id="ename" required maxlength="80" value="${esc(v.name)}"></label>${isT?`<label class="f">Slug<input id="eslug" maxlength="80" value="${esc(v.slug)}"><small>The end of the icon’s link: #icon-${esc(v.slug||'name')}</small></label>
  <label class="f">Description<textarea id="edesc" maxlength="600">${esc(v.description)}</textarea></label><div class="f" role="group" aria-label="Categories">Categories<div class="chk">${S.cats.map(c=>`<label><input type="checkbox" name="cat" value="${esc(c.id)}" ${v.cats.includes(c.id)?'checked':''}>${esc(c.name)}</label>`).join('')}</div></div>
  <label class="f">Tags<input id="etags" value="${esc(v.tags)}"><small>Separate tags with commas</small></label><label class="f">Date<input id="edate" type="date" value="${esc(v.date)}"></label><label class="f">Source link<input id="esrc" type="url" value="${esc(v.source)}" placeholder="https://"><small>For icons made by someone else. Shows a credit and removes the download button.</small></label><label class="f">Status<select id="estatus"><option value="draft">Draft</option><option value="live" ${v.status==='live'?'selected':''}>Live</option></select></label>`
@@ -243,12 +244,12 @@ async function save2(){
  const no=m=>{er.textContent=m;er.hidden=false;b.disabled=false;b.textContent='Save';er.scrollIntoView({block:'nearest'})};
  if(!db)return no('The CMS is not connected in this view.');
  if(edit.isT&&v.source&&!okUrl(v.source))return no('Source link harus berupa alamat lengkap yang diawali https://');
- b.disabled=true;b.textContent='Saving…';
+ b.disabled=true;b.textContent='Saving…';let saving='';
  try{
   if(edit.isT){
    v.slug=unique(slugify(v.slug||v.name),edit.id);
    v.tags=[...new Set(v.tags.split(',').map(s=>s.trim().toLowerCase()).filter(Boolean))];
-   if(edit.file){const up=await assets.upload(edit.file,v.slug);v.image=up.id;v.imagePath=up.path||''}
+   if(edit.file){const up=await assets.upload(edit.file,v.slug);v.image=up.id;v.imagePath=up.path||'';saving=shrunk(up.before,up.after)}
    if(v.status==='live'&&!v.image)return no('Tambahkan gambar terlebih dahulu sebelum mengubah status menjadi Live.');
   }else{
    v.order=edit.id?(S.cats.find(x=>x.id===edit.id)?.order??0):Math.max(-1,...S.cats.map(x=>x.order??0))+1;
@@ -260,22 +261,22 @@ async function save2(){
    await col.add(v);
   }
   if(edit.isT&&edit.id&&edit.file)tidy(old,oldPath,edit.id);
-  ed.close();toast('Saved');
+  ed.close();toast(saving?'Saved, '+saving:'Saved');
  }catch(x){no(why(x))}
 }
 
 async function bulk(files){
- let rep=0,add=0,bad=0,ord=Math.min(0,...S.things.map(x=>x.order??0));
+ let rep=0,add=0,bad=0,before=0,after=0,ord=Math.min(0,...S.things.map(x=>x.order??0));
  for(const [i,f] of files.entries()){
   toast(`Importing ${i+1} of ${files.length}`);
   const s=slugify(f.name.replace(/\.\w+$/,''))||'icon',t=S.things.find(x=>x.slug===s);
   try{
-   const a=await assets.upload(f,s);
+   const a=await assets.upload(f,s);before+=a.before||0;after+=a.after||0;
    if(t){const o=t.image,op=t.imagePath;await db.doc('things/'+t.id).update({image:a.id,imagePath:a.path||''});tidy(o,op,t.id);rep++}
    else{const n=s.replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase());await db.collection('things').add({name:n,slug:s,image:a.id,imagePath:a.path||'',cats:[],tags:[],description:'',source:'',date:today(),status:'live',order:--ord});add++}
   }catch{bad++}
  }
- toast(`${rep} replaced, ${add} new ${add===1?'icon':'icons'}${bad?`, ${bad} failed`:''}`);
+ toast(`${rep} replaced, ${add} new ${add===1?'icon':'icons'}${bad?`, ${bad} failed`:''}${after<before?', '+shrunk(before,after):''}`);
 }
 
 // keep an open editor's typing when a new version reloads the page

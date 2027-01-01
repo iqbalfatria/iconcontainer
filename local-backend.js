@@ -14,7 +14,10 @@
   const DB_VER = 1;
   const STORES = ['things', 'categories', 'requests', 'assets'];
   const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
-  const MAX_BYTES = 5 * 1024 * 1024;
+  const MAX_BYTES = 5 * 1024 * 1024; // batas setelah dikompres
+  const MAX_INPUT_BYTES = 20 * 1024 * 1024; // batas file asli
+  const MAX_SIDE = 1024; // sisi terpanjang dalam piksel, cukup tajam untuk halaman detail di layar retina
+  const QUALITY = 0.85;
   const PBKDF2_ITERS = 600000; // anjuran OWASP untuk PBKDF2-SHA256
   const MAX_FAILS = 5;
   const LOCK_MS = 30000;
@@ -34,6 +37,41 @@
       .replace(/^-+|-+$/g, '')
       .slice(0, 64) || 'icon';
   const extFromType = (t) => ({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' }[t] || 'png');
+
+  const fail = (code, message) => Object.assign(new Error(message), { code });
+
+  // GIF, WebP bergerak, dan APNG tidak disentuh, karena canvas hanya menyimpan satu frame
+  async function isAnimated(file) {
+    if (file.type === 'image/gif') return true;
+    if (file.type === 'image/jpeg') return false;
+    const head = new TextDecoder('latin1').decode(await file.slice(0, 65536).arrayBuffer());
+    return file.type === 'image/webp' ? head.slice(12, 16) === 'VP8X' && head.includes('ANIM') : head.includes('acTL');
+  }
+
+  // Perkecil ke MAX_SIDE dan simpan sebagai WebP (transparansi tetap ada).
+  // File asli dipakai kalau hasilnya tidak lebih kecil.
+  async function compress(file) {
+    if (await isAnimated(file)) return file;
+    let bmp;
+    try {
+      bmp = await createImageBitmap(file);
+    } catch {
+      throw fail('unsupported_type', 'Gambar tidak bisa dibaca. File mungkin rusak.');
+    }
+    const k = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bmp.width * k));
+    canvas.height = Math.max(1, Math.round(bmp.height * k));
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    bmp.close();
+    const encode = (type) => new Promise((resolve) => canvas.toBlob(resolve, type, QUALITY));
+    let out = await encode('image/webp');
+    // Browser tanpa encoder WebP (misalnya Safari) mengembalikan PNG: pakai format aslinya
+    if (out?.type !== 'image/webp') out = await encode(file.type === 'image/jpeg' ? 'image/jpeg' : 'image/png');
+    return out && out.size < file.size ? out : file;
+  }
 
   async function deriveHash(password, saltHex, iters = PBKDF2_ITERS) {
     const enc = new TextEncoder();
@@ -265,21 +303,21 @@
       const assets = {
         upload: async (file, hintSlug) => {
           if (!file || !ALLOWED_TYPES.includes(file.type)) {
-            const e = new Error('Format gambar harus PNG, JPG, WebP, atau GIF.');
-            e.code = 'unsupported_type';
-            throw e;
+            throw fail('unsupported_type', 'Format gambar harus PNG, JPG, WebP, atau GIF.');
           }
-          if (file.size <= 0 || file.size >= MAX_BYTES) {
-            const e = new Error('Ukuran gambar maksimal 5 MB.');
-            e.code = 'file_too_large';
-            throw e;
+          if (file.size <= 0 || file.size > MAX_INPUT_BYTES) {
+            throw fail('file_too_large', 'Ukuran gambar maksimal 20 MB.');
           }
-          const ext = extFromType(file.type);
+          const img = await compress(file);
+          if (img.size > MAX_BYTES) {
+            throw fail('file_too_large', 'Gambar masih lebih dari 5 MB dan tidak bisa dikompres lagi.');
+          }
+          const ext = extFromType(img.type);
           const id = `local:${safeSlug(hintSlug || file.name.replace(/\.\w+$/, ''))}-${randHex(4)}.${ext}`;
-          await putOne(idb, 'assets', { id, blob: file, type: file.type, name: `${safeSlug(hintSlug)}.${ext}` });
-          const url = URL.createObjectURL(file);
+          await putOne(idb, 'assets', { id, blob: img, type: img.type, name: `${safeSlug(hintSlug)}.${ext}` });
+          const url = URL.createObjectURL(img);
           assetUrls.set(id, url);
-          return { id: url, url, path: id };
+          return { id: url, url, path: id, before: file.size, after: img.size };
         },
         delete: async (assetPath) => {
           if (!assetPath || !assetPath.startsWith('local:')) return;
