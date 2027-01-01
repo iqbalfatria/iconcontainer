@@ -1,6 +1,23 @@
 {
   "things": [
     {
+      "name": "Truck",
+      "slug": "truck",
+      "description": "",
+      "tags": [],
+      "date": "2027-01-01",
+      "status": "live",
+      "source": "",
+      "cats": [
+        "vehicles",
+        "work",
+        "travel"
+      ],
+      "image": "img/truck-b7633cd3.png",
+      "order": -33,
+      "id": "d84d1e2ca29a0acd"
+    },
+    {
       "name": "Koper",
       "slug": "koper",
       "description": "",
