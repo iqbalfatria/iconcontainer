@@ -1,6 +1,23 @@
 {
   "things": [
     {
+      "name": "Hiace",
+      "slug": "hiace",
+      "description": "",
+      "tags": [],
+      "date": "2027-01-01",
+      "status": "live",
+      "source": "",
+      "cats": [
+        "vehicles",
+        "everyday"
+      ],
+      "image": "img/hiace-4ad6329d.png",
+      "order": -38,
+      "id": "725dbc92bb9f9a46",
+      "thumb": "img/s/hiace-4ad6329d.png"
+    },
+    {
       "name": "Montain",
       "slug": "montain",
       "description": "",
