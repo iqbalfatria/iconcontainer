@@ -48,6 +48,10 @@ Halaman admin tersedia di **`#admin`** (atau **`#cms`**) dan disembunyikan dari 
 
 Repo dan branch tujuan diatur di `GH_API` dan `GH_BRANCH` pada local-backend.js.
 
+## Paste gambar
+
+Di CMS, gambar yang di-copy bisa langsung di-paste (Ctrl+V atau Cmd+V). Di formulir ikon, gambarnya masuk ke ikon itu. Di daftar ikon, formulir ikon baru terbuka dengan gambarnya. Beberapa file sekaligus diproses seperti **Import images**.
+
 ## Kompresi gambar otomatis
 
 Gambar yang di-upload lewat CMS diperkecil sampai sisi terpanjangnya 1024 piksel dan disimpan sebagai WebP kualitas 85%, langsung di browser. Transparansi tetap ada. File asli dipakai kalau hasilnya tidak lebih kecil, dan GIF atau gambar bergerak tidak diubah. Browser tanpa encoder WebP (misalnya Safari) tetap memakai PNG atau JPG. Pengaturannya `MAX_SIDE` dan `QUALITY` di local-backend.js.

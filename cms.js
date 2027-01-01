@@ -2,6 +2,7 @@
 const V={tab:'things',q:''},cms=$('#cms'),ed=$('#editor');let built=false,edit=null,authMode='';
 const slugify=s=>s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 const size=n=>n<1048576?Math.max(1,Math.round(n/1024))+' KB':(n/1048576).toFixed(1)+' MB',shrunk=(a,b)=>b<a?`gambar dikompres ${size(a)} → ${size(b)}`:'';
+const titled=s=>slugify(s).replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
 const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
 const unique=(s,id)=>{let n=s||'icon',i=2;while(S.things.some(t=>t.slug===n&&t.id!==id))n=s+'-'+i++;return n};
 const lockSvg='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
@@ -207,7 +208,7 @@ function table(){
  const n={things:S.things.length,categories:S.cats.length,requests:S.requests.filter(r=>!r.done).length},q=V.q.toLowerCase(),has=(...a)=>a.join(' ').toLowerCase().includes(q);
  cms.querySelector('.side').innerHTML=[['things','Icons'],['categories','Categories'],['requests','Requests']].map(([k,l])=>`<button data-tab="${k}" aria-current="${V.tab===k}">${l}<span>${n[k]}</span></button>`).join('');
  const nb=cms.querySelector('[data-new]');nb.hidden=V.tab==='requests';nb.textContent=V.tab==='things'?'New icon':'New category';$('#implab').hidden=V.tab!=='things'||!assets;
- $('#hint').textContent={things:'Import gambar dengan nama sesuai slug (misal: coffee-cup.png) untuk mengganti gambar ikon tersebut. File lain akan menjadi ikon baru yang langsung tampil di kanvas. Ikon berstatus Draft tidak tampil.',categories:'Kategori yang di-pin tampil sebagai tombol berwarna di kanvas (maksimal 5).',requests:'Permintaan ikon baru dan laporan gambar.'}[V.tab];
+ $('#hint').textContent={things:'Import gambar dengan nama sesuai slug (misal: coffee-cup.png) untuk mengganti gambar ikon tersebut. Atau langsung paste gambar di halaman ini. File lain akan menjadi ikon baru yang langsung tampil di kanvas. Ikon berstatus Draft tidak tampil.',categories:'Kategori yang di-pin tampil sebagai tombol berwarna di kanvas (maksimal 5).',requests:'Permintaan ikon baru dan laporan gambar.'}[V.tab];
  let h='';
  if(V.tab==='things')h=S.things.length?`<table><thead><tr><th>Image</th><th>Name</th><th class="hm">Slug</th><th class="hm">Categories</th><th class="hm">Date</th><th>Status</th></tr></thead><tbody>${S.things.filter(t=>has(t.name,t.slug,t.tags)).map(t=>`<tr data-id="${esc(t.id)}"><td><img src="${esc(src(t))}" alt="" loading="lazy"></td><td><button class="nm">${esc(t.name)}</button></td><td class="hm">${esc(t.slug)}</td><td class="hm">${esc((t.cats||[]).map(c=>catOf(c)?.name).filter(Boolean).join(', '))}</td><td class="hm">${esc(t.date)}</td><td><span class="st ${t.status==='live'?'':'draft'}">${t.status==='live'?'Live':'Draft'}</span></td></tr>`).join('')}</tbody></table>`:'<p style="color:var(--mute)">Belum ada ikon. Klik <b>New icon</b> atau <b>Import images</b> untuk mulai menambahkan.</p>';
  if(V.tab==='categories')h=S.cats.length?`<table><thead><tr><th>Name</th><th>Button label</th><th>Pinned</th><th>Icons</th></tr></thead><tbody>${S.cats.filter(c=>has(c.name)).map(c=>`<tr data-id="${esc(c.id)}"><td><button class="nm">${esc(c.name)}</button></td><td>${esc(c.pill)}</td><td>${c.pinned?'Yes':'No'}</td><td>${S.things.filter(t=>(t.cats||[]).includes(c.id)).length}</td></tr>`).join('')}</tbody></table>`:'<p style="color:var(--mute)">Belum ada kategori.</p>';
@@ -239,14 +240,15 @@ function open(id,saved){
  const isT=V.tab==='things',o=id?(isT?S.things:S.cats).find(x=>x.id===id):null;if(id&&!o)return;
  const v=saved||(isT?{name:o?.name||'',slug:o?.slug||'',description:o?.description||'',tags:(o?.tags||[]).join(', '),date:o?.date||today(),source:o?.source||'',status:o?.status||'live',cats:o?.cats||[],image:o?.image||'',imagePath:o?.imagePath||''}:{name:o?.name||'',pill:o?.pill||'',pinned:!!o?.pinned});
  edit={id,isT,image:v.image,imagePath:v.imagePath||'',file:null};
- show(ed,head(o?o.name:isT?'New icon':'New category')+`<div class="db"><form id="edf">${isT?`<label class="drop"><img src="${esc(src({image:v.image}))}" alt=""><span><b>${v.image?'Replace image':'Add an image'}</b><br><small>${assets?(backendMode==='local'?'PNG, JPG, WebP, atau GIF (maks 20 MB), dikompres otomatis':'PNG, JPG, WebP, atau GIF (maks 5 MB)'):'Uploads are not available in this view'}</small></span><input type="file" id="efile" accept="image/png,image/jpeg,image/webp,image/gif" ${assets?'':'disabled'}></label>`:''}
+ show(ed,head(o?o.name:isT?'New icon':'New category')+`<div class="db"><form id="edf">${isT?`<label class="drop"><img src="${esc(src({image:v.image}))}" alt=""><span><b>${v.image?'Replace image':'Add an image'}</b><br><small>${assets?'Klik, seret, atau paste (Ctrl+V / Cmd+V). ':''}${assets?(backendMode==='local'?'PNG, JPG, WebP, atau GIF (maks 20 MB), dikompres otomatis':'PNG, JPG, WebP, atau GIF (maks 5 MB)'):'Uploads are not available in this view'}</small></span><input type="file" id="efile" accept="image/png,image/jpeg,image/webp,image/gif" ${assets?'':'disabled'}></label>`:''}
  <label class="f">Name<input id="ename" required maxlength="80" value="${esc(v.name)}"></label>${isT?`<label class="f">Slug<input id="eslug" maxlength="80" value="${esc(v.slug)}"><small>The end of the icon’s link: #icon-${esc(v.slug||'name')}</small></label>
  <label class="f">Description<textarea id="edesc" maxlength="600">${esc(v.description)}</textarea></label><div class="f" role="group" aria-label="Categories">Categories<div class="chk">${S.cats.map(c=>`<label><input type="checkbox" name="cat" value="${esc(c.id)}" ${v.cats.includes(c.id)?'checked':''}>${esc(c.name)}</label>`).join('')}</div></div>
  <label class="f">Tags<input id="etags" value="${esc(v.tags)}"><small>Separate tags with commas</small></label><label class="f">Date<input id="edate" type="date" value="${esc(v.date)}"></label><label class="f">Source link<input id="esrc" type="url" value="${esc(v.source)}" placeholder="https://"><small>For icons made by someone else. Shows a credit and removes the download button.</small></label><label class="f">Status<select id="estatus"><option value="draft">Draft</option><option value="live" ${v.status==='live'?'selected':''}>Live</option></select></label>`
  :`<label class="f">Button label<input id="epill" maxlength="24" value="${esc(v.pill)}"><small>Short, lowercase</small></label><div class="chk"><label><input type="checkbox" id="epin" ${v.pinned?'checked':''}>Pin to the canvas</label></div>`}<p class="err" hidden></p></form></div>
  <div class="df">${o?'<button class="del" id="edel">Delete</button>':'<span style="flex:1"></span>'}<button class="ghost" data-close>Cancel</button><button class="black" form="edf" style="height:44px">Save</button></div>`);
  if(isT){let touched=!!id;$('#eslug').oninput=()=>touched=true;$('#ename').oninput=e=>{if(!touched)$('#eslug').value=slugify(e.target.value)};
-  const drop=ed.querySelector('.drop'),take=f=>{if(!f?.type.startsWith('image/'))return;edit.file=f;drop.querySelector('img').src=URL.createObjectURL(f)};
+  const drop=ed.querySelector('.drop'),take=f=>{if(!f?.type.startsWith('image/'))return;edit.file=f;drop.querySelector('img').src=URL.createObjectURL(f);
+   const n=f.name.replace(/\.\w+$/,'');if(!$('#ename').value.trim()&&!/^(image|unknown|blob|clipboard.*)?$/i.test(n)){$('#ename').value=titled(n);$('#ename').oninput({target:$('#ename')})}};edit.take=take;
   $('#efile').onchange=e=>take(e.target.files[0]);drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');if(assets)take(e.dataTransfer.files[0])}}
  $('#edf').onsubmit=e=>{e.preventDefault();save2()};
  if(o){let armed=false;$('#edel').onclick=async e=>{if(!armed){armed=true;e.target.textContent='Delete for good?';setTimeout(()=>{armed=false;if(e.target.isConnected)e.target.textContent='Delete'},4000);return}
@@ -288,6 +290,17 @@ async function save2(){
   ed.close();toast(saving?'Saved, '+saving:'Saved');queuePublish();
  }catch(x){no(why(x))}
 }
+
+/* paste: into the open form, or on the icon list to start a new icon */
+document.addEventListener('paste',e=>{
+ if(cms.hidden||!canEdit||!assets||V.tab!=='things'||$('#modal').open)return;
+ const f=[...(e.clipboardData?.files||[])].filter(x=>x.type.startsWith('image/'));if(!f.length)return;
+ if(e.target.closest?.('input,textarea')&&e.clipboardData.getData('text/plain'))return; // text with a picture of itself, as Word and Excel copy it
+ e.preventDefault();
+ if(ed.open){if(edit?.isT){edit.take(f[0]);toast('Gambar ditempel')}return}
+ if(f.length>1)return bulk(f);
+ open(null);edit.take(f[0]);$('#ename').focus();
+});
 
 async function bulk(files){
  let rep=0,add=0,bad=0,before=0,after=0,ord=Math.min(0,...S.things.map(x=>x.order??0));
