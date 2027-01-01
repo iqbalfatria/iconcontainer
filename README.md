@@ -48,9 +48,13 @@ Halaman admin tersedia di **`#admin`** (atau **`#cms`**) dan disembunyikan dari 
 
 Repo dan branch tujuan diatur di `GH_API` dan `GH_BRANCH` pada local-backend.js.
 
-## Statistik pengunjung
+## Statistik dan form Request (Supabase)
 
-Kunjungan, ikon yang dilihat, dan unduhan dicatat di GoatCounter tanpa cookie, lalu ditampilkan di tab **Analytics** pada CMS. Untuk mengaktifkannya, buat akun di https://www.goatcounter.com, isi `STATS_SITE` di app.js, lalu tambahkan alamat yang sama ke `connect-src` di index.html. Token baca statistik diisi lewat CMS, bukan di kode. Browser yang punya akun admin tidak ikut dihitung.
+Kunjungan, ikon yang dilihat, unduhan, dan pesan dari form Request disimpan di Supabase tanpa cookie, lalu tampil di tab **Analytics** dan **Requests** pada CMS. Pengunjung hanya bisa menambah catatan, hanya akun admin yang bisa membacanya. Alamat IP tidak disimpan. Browser yang punya akun admin CMS tidak ikut dihitung.
+
+1. Buat proyek di https://supabase.com, lalu buat satu user di **Authentication > Users**.
+2. Jalankan isi supabase/setup.sql di **SQL Editor**.
+3. Isi `CLOUD_URL` dan `CLOUD_KEY` (publishable key) di app.js, lalu tambahkan alamat proyek ke `connect-src` di index.html. Jangan pernah memakai secret atau service_role key.
 
 ## Paste gambar
 

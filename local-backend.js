@@ -15,9 +15,6 @@
   const POLL_MS = 60 * 1000; // seberapa sering halaman mengecek ikon baru
   const GH_KEY = 'ic_github_v1'; // token GitHub, terenkripsi dengan password admin
   const GH_SESSION = 'ic_github_session_v1'; // token yang sudah dibuka, hanya selama tab ini login
-  const ST_KEY = 'ic_stats_v1'; // token baca statistik GoatCounter, disimpan dengan cara yang sama
-  const ST_SESSION = 'ic_stats_session_v1';
-  const SECRETS = [[GH_KEY, GH_SESSION], [ST_KEY, ST_SESSION]];
   const GH_API = 'https://api.github.com/repos/iqbalfatria/iconcontainer';
   const GH_BRANCH = 'main';
   const DB_NAME = 'iconcontainer_local_db';
@@ -237,20 +234,20 @@
       raw, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']
     );
   }
-  async function lockToken([key, session], token, password) {
+  async function lockToken(token, password) {
     const salt = randHex(16), iv = randHex(12);
     const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: fromHex(iv) }, await tokenKey(password, salt), new TextEncoder().encode(token));
-    writeJson(localStorage, key, { salt, iv, data: toHex(data) });
-    sessionStorage.setItem(session, token);
+    writeJson(localStorage, GH_KEY, { salt, iv, data: toHex(data) });
+    sessionStorage.setItem(GH_SESSION, token);
   }
-  async function unlockToken([key, session], password) {
-    const rec = readJson(localStorage, key);
+  async function unlockToken(password) {
+    const rec = readJson(localStorage, GH_KEY);
     if (!rec) return;
     try {
       const out = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromHex(rec.iv) }, await tokenKey(password, rec.salt), fromHex(rec.data));
-      sessionStorage.setItem(session, new TextDecoder().decode(out));
+      sessionStorage.setItem(GH_SESSION, new TextDecoder().decode(out));
     } catch {
-      localStorage.removeItem(key); // tidak bisa dibuka lagi: minta token baru
+      localStorage.removeItem(GH_KEY); // tidak bisa dibuka lagi: minta token baru
     }
   }
 
@@ -445,70 +442,16 @@
         return done(true);
       }
 
-      async function checkPassword(password) {
-        const rec = getAuthRecord();
-        if (!rec || !safeEqual(await deriveHash(password, rec.salt, rec.iterations), rec.hash)) {
-          throw fail('auth/wrong-password', 'Password admin salah.');
-        }
-      }
-
-      // Statistik pengunjung dari GoatCounter. Hanya membaca, pencatatannya ada di app.js (track).
-      async function statsPage(site, query, token = sessionStorage.getItem(ST_SESSION)) {
-        let res;
-        try {
-          res = await fetch(`${site}/api/v0/stats/hits?${new URLSearchParams(query)}`, {
-            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
-          });
-        } catch {
-          throw fail('stats', 'GoatCounter tidak bisa dihubungi. Cek koneksi internet atau pemblokir iklan.');
-        }
-        if (res.ok) return res.json();
-        const e = fail('stats', {
-          401: 'Token GoatCounter salah atau sudah dihapus.',
-          403: 'Token GoatCounter tidak punya izin "Read statistics".',
-          429: 'Terlalu sering memuat statistik. Tunggu sebentar.'
-        }[res.status] || `GoatCounter menolak permintaan (${res.status}).`);
-        e.status = res.status;
-        throw e;
-      }
-      const stats = {
-        connected: () => !!getSessionUser() && !!sessionStorage.getItem(ST_SESSION),
-        connect: async (site, token, password) => {
-          await checkPassword(password);
-          await statsPage(site, { limit: 1 }, token);
-          await lockToken(SECRETS[1], token, password);
-        },
-        disconnect: () => {
-          localStorage.removeItem(ST_KEY);
-          sessionStorage.removeItem(ST_SESSION);
-        },
-        // Jumlah kunjungan per path selama beberapa hari terakhir, termasuk hari ini
-        load: async (site, days) => {
-          const start = new Date();
-          start.setHours(0, 0, 0, 0);
-          start.setDate(start.getDate() - days + 1);
-          const end = new Date(Math.ceil(Date.now() / 36e5) * 36e5);
-          const iso = (d) => d.toISOString().slice(0, 19) + 'Z';
-          const hits = [];
-          for (let page = 0; page < 20; page++) {
-            const query = { start: iso(start), end: iso(end), group: 'day', limit: 100 };
-            if (hits.length) query.exclude_paths = hits.map((h) => h.path_id).join(',');
-            const r = await statsPage(site, query);
-            hits.push(...(r.hits || []));
-            if (!r.more || !r.hits?.length) break;
-            await new Promise((ok) => setTimeout(ok, 300)); // batas GoatCounter: 4 permintaan per detik
-          }
-          return Object.fromEntries(hits.map((h) => [h.path, h.count]));
-        }
-      };
-
       const publisher = {
         configured: () => !!localStorage.getItem(GH_KEY),
         connected: () => !!getSessionUser() && !!sessionStorage.getItem(GH_SESSION),
         connect: async (token, password) => {
-          await checkPassword(password);
+          const rec = getAuthRecord();
+          if (!rec || !safeEqual(await deriveHash(password, rec.salt, rec.iterations), rec.hash)) {
+            throw fail('auth/wrong-password', 'Password admin salah.');
+          }
           await gh(`/git/ref/heads/${GH_BRANCH}`, { token });
-          await lockToken(SECRETS[0], token, password);
+          await lockToken(token, password);
         },
         disconnect: () => {
           localStorage.removeItem(GH_KEY);
@@ -687,7 +630,7 @@
             const stronger = await deriveHash(String(password), salt, PBKDF2_ITERS);
             writeJson(localStorage, AUTH_KEY, { username: rec.username, salt, hash: stronger, iterations: PBKDF2_ITERS });
           }
-          await Promise.all(SECRETS.map((k) => unlockToken(k, String(password))));
+          await unlockToken(String(password));
           writeJson(sessionStorage, SESSION_KEY, { username: rec.username, token: randHex(16) });
           notifyAuth();
           return getSessionUser();
@@ -713,11 +656,10 @@
             throw e;
           }
           const nextPass = newPassword || currentPassword;
-          for (const k of SECRETS) {
-            if (!localStorage.getItem(k[0])) continue;
-            if (!sessionStorage.getItem(k[1])) await unlockToken(k, currentPassword);
-            const token = sessionStorage.getItem(k[1]);
-            if (token) await lockToken(k, token, nextPass);
+          if (localStorage.getItem(GH_KEY)) {
+            if (!sessionStorage.getItem(GH_SESSION)) await unlockToken(currentPassword);
+            const token = sessionStorage.getItem(GH_SESSION);
+            if (token) await lockToken(token, nextPass);
           }
           const salt = randHex(16);
           const hash = await deriveHash(nextPass, salt, PBKDF2_ITERS);
@@ -728,7 +670,7 @@
         },
         signOut: async () => {
           sessionStorage.removeItem(SESSION_KEY);
-          for (const k of SECRETS) sessionStorage.removeItem(k[1]);
+          sessionStorage.removeItem(GH_SESSION);
           notifyAuth();
         }
       };
@@ -739,7 +681,7 @@
         canEdit: async () => !!getSessionUser()
       };
 
-      return { mode: 'local', db, assets, user, auth, publisher, stats, onUpdate: (cb) => updateListeners.add(cb) };
+      return { mode: 'local', db, assets, user, auth, publisher, onUpdate: (cb) => updateListeners.add(cb) };
     })();
 
     return backendPromise;

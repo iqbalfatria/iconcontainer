@@ -12,7 +12,7 @@ const eyeOffSvg='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.9 4.2A1
 const why=e=>{
  const c=e?.code||'';
  if(c==='quota_exceeded')return 'Penyimpanan browser penuh.';
- if(c==='unsupported_type'||c==='file_too_large'||c==='auth/invalid-username'||c==='auth/weak-password'||c==='auth/too-many-requests'||c==='auth/wrong-password'||c==='github'||c==='stats'||c==='auth/invalid-credential')return e.message;
+ if(c==='unsupported_type'||c==='file_too_large'||c==='auth/invalid-username'||c==='auth/weak-password'||c==='auth/too-many-requests'||c==='auth/wrong-password'||c==='github'||c==='cloud'||c==='auth/invalid-credential')return e.message;
  return 'Tidak bisa menyimpan perubahan. Coba lagi.';
 };
 
@@ -125,23 +125,23 @@ function renderLogin(){
  setTimeout(()=>un?.focus(),30);
 }
 
-/* analytics: numbers come from GoatCounter */
+/* analytics and requests: both come from Supabase, see cloud.js */
 const ST={days:30,data:null,err:'',busy:false},num=n=>n.toLocaleString('id-ID');
-async function loadStats(){const days=ST.days;ST.busy=true;ST.err='';statsPane();try{const d=await stats.load(STATS_SITE,days);if(days!==ST.days)return;ST.data=d}catch(e){if(days!==ST.days)return;ST.data=null;ST.err=why(e)}ST.busy=false;statsPane()}
+async function loadStats(){const days=ST.days;ST.busy=true;ST.err='';statsPane();try{const from=new Date();from.setHours(0,0,0,0);from.setDate(from.getDate()-days+1);const d=await cloud.stats(from);if(days!==ST.days)return;ST.data=d}catch(e){if(days!==ST.days)return;ST.data=null;ST.err=why(e)}ST.busy=false;cloud.connected()?statsPane():table()}
+window.loadRequests=async()=>{if(!cloud?.connected()||!canEdit)return;try{S.requests=(await cloud.requests()).map(r=>({...r,id:String(r.id)}))}catch(e){toast(why(e))}if(!cms.hidden&&built)table()};
+function cloudLogin(){if($('#clf'))return; // keep what is being typed
+ $('#tbl').innerHTML=`<form id="clf" novalidate style="max-width:420px"><p>Masuk dengan akun admin Supabase untuk melihat statistik dan permintaan pengunjung.</p><label class="f">Email<input id="clmail" type="email" autocomplete="email" required></label><label class="f">Password Supabase<input id="clpw" type="password" autocomplete="off" required></label><p class="err" id="clerr" role="alert" hidden></p><div><button class="black" style="height:44px">Masuk</button></div></form>`;
+ $('#clf').onsubmit=async e=>{e.preventDefault();const er=$('#clerr'),b=$('#clf .black');er.hidden=true;b.disabled=true;try{await cloud.signIn($('#clmail').value.trim(),$('#clpw').value);ST.data=null;ST.err='';loadRequests();table()}catch(x){er.textContent=why(x);er.hidden=false;b.disabled=false}}}
 function statsPane(){if(V.tab!=='stats'||cms.hidden)return;const box=$('#tbl');
- if(!stats.connected()){if($('#stf'))return; // keep what is being typed
-  box.innerHTML=`<form id="stf" novalidate style="max-width:520px"><p>Tempel token GoatCounter untuk menampilkan angka di sini.</p><ol style="margin:0 0 0 20px"><li>Buka <a href="${STATS_SITE}/user/api" target="_blank" rel="noopener">halaman API GoatCounter</a>.</li><li>Buat token dengan izin <b>Read statistics</b> saja.</li></ol>
-   <label class="f">Token GoatCounter<input id="sttok" type="password" autocomplete="off" required></label><label class="f">Password admin<input id="stpw" type="password" autocomplete="current-password" required><small>Dipakai untuk mengenkripsi token di browser ini.</small></label><p class="err" id="sterr" role="alert" hidden></p><div><button class="black" style="height:44px">Hubungkan</button></div></form>`;
-  $('#stf').onsubmit=async e=>{e.preventDefault();const er=$('#sterr'),b=$('#stf .black'),t=$('#sttok').value.trim();er.hidden=true;if(!t){er.textContent='Tempel token GoatCounter dulu.';er.hidden=false;return}b.disabled=true;try{await stats.connect(STATS_SITE,t,$('#stpw').value);loadStats()}catch(x){er.textContent=why(x);er.hidden=false;b.disabled=false}};return}
  if(!ST.data&&!ST.busy&&!ST.err)return loadStats();
- const d=ST.data||{},known=new Map(S.things.map(t=>[t.slug,t])),by=new Map();
- for(const [p,c] of Object.entries(d)){const m=/^(view|download)-(.+)$/.exec(p);if(!m||p==='download-all')continue;const o=by.get(m[2])||{view:0,download:0};o[m[1]]+=c;by.set(m[2],o)}
+ const d=ST.data||[],known=new Map(S.things.map(t=>[t.slug,t])),by=new Map(),total=k=>d.find(x=>x.kind===k)?.n||0;
+ for(const {kind,slug,n} of d){if(kind!=='view'&&kind!=='download')continue;const o=by.get(slug)||{view:0,download:0};o[kind]+=n;by.set(slug,o)}
  for(const t of live())if(!by.has(t.slug))by.set(t.slug,{view:0,download:0});
- const list=[...by].map(([s,o])=>({s,t:known.get(s),...o})).sort((a,b)=>b.download-a.download||b.view-a.view||a.s.localeCompare(b.s)),sum=k=>list.reduce((n,x)=>n+x[k],0),all=d['download-all']||0;
+ const list=[...by].map(([s,o])=>({s,t:known.get(s),...o})).sort((a,b)=>b.download-a.download||b.view-a.view||a.s.localeCompare(b.s)),sum=k=>list.reduce((n,x)=>n+x[k],0);
  box.innerHTML=`<div class="sthead"><div role="group" aria-label="Periode">${[7,30,90].map(n=>`<button class="ghost" data-days="${n}" aria-pressed="${ST.days===n}">${n} hari</button>`).join('')}</div><button class="ghost" data-reload ${ST.busy?'disabled':''}>${ST.busy?'Memuat…':'Muat ulang'}</button></div>
- ${ST.err?`<p class="err" role="alert">${esc(ST.err)}</p>`:`<dl class="tiles" ${ST.busy?'aria-busy="true"':''}>${[['Kunjungan situs',d['/']||0],['Ikon dilihat',sum('view')],['Ikon diunduh',sum('download')],['Unduh semua (ZIP)',all]].map(([l,v])=>`<div><dt>${l}</dt><dd>${ST.data?num(v):'–'}</dd></div>`).join('')}</dl>
+ ${ST.err?`<p class="err" role="alert">${esc(ST.err)}</p>`:`<dl class="tiles" ${ST.busy?'aria-busy="true"':''}>${[['Kunjungan situs',total('visit')],['Ikon dilihat',sum('view')],['Ikon diunduh',sum('download')],['Unduh semua (ZIP)',total('zip')]].map(([l,v])=>`<div><dt>${l}</dt><dd>${ST.data?num(v):'–'}</dd></div>`).join('')}</dl>
  ${ST.data?`<table><thead><tr><th>Image</th><th>Ikon</th><th class="n">Dilihat</th><th class="n">Diunduh</th></tr></thead><tbody>${list.map(x=>`<tr><td>${x.t?`<img src="${esc(src(x.t))}" alt="" loading="lazy">`:''}</td><td>${esc(x.t?.name||x.s)}${x.t?'':' <span class="st draft">Sudah dihapus</span>'}</td><td class="n">${num(x.view)}</td><td class="n">${num(x.download)}</td></tr>`).join('')}</tbody></table>`:''}`}
- <p class="stfoot"><a href="${STATS_SITE}" target="_blank" rel="noopener">Buka GoatCounter</a><button type="button" class="link-btn" data-stoff>Putuskan</button></p>`}
+ <p class="stfoot"><button type="button" class="link-btn" data-stoff>Putuskan</button></p>`}
 
 /* publish to GitHub: every saved change goes out by itself a few seconds later */
 let pubT=0,pubBusy=false,pubAgain=false,pubMsg='';
@@ -223,12 +223,12 @@ window.renderCms=()=>{
 };
 
 function table(){
- if(V.tab==='stats'&&!STATS_SITE)V.tab='things';cms.querySelector('.bar2').hidden=V.tab==='stats';
+ const gate=backendMode==='local'&&cloud&&!cloud.connected()&&(V.tab==='stats'||V.tab==='requests');cms.querySelector('.bar2').hidden=V.tab==='stats'||gate;
  const n={things:S.things.length,categories:S.cats.length,requests:S.requests.filter(r=>!r.done).length},q=V.q.toLowerCase(),has=(...a)=>a.join(' ').toLowerCase().includes(q);
- cms.querySelector('.side').innerHTML=[['things','Icons'],['categories','Categories'],['requests','Requests'],...(backendMode==='local'&&STATS_SITE?[['stats','Analytics']]:[])].map(([k,l])=>`<button data-tab="${k}" aria-current="${V.tab===k}">${l}<span>${n[k]??''}</span></button>`).join('');
+ cms.querySelector('.side').innerHTML=[['things','Icons'],['categories','Categories'],['requests','Requests'],...(backendMode==='local'&&cloud?[['stats','Analytics']]:[])].map(([k,l])=>`<button data-tab="${k}" aria-current="${V.tab===k}">${l}<span>${n[k]??''}</span></button>`).join('');
  const nb=cms.querySelector('[data-new]');nb.hidden=V.tab==='requests';nb.textContent=V.tab==='things'?'New icon':'New category';$('#implab').hidden=V.tab!=='things'||!assets;
  $('#hint').textContent={things:'Import gambar dengan nama sesuai slug (misal: coffee-cup.png) untuk mengganti gambar ikon tersebut. Atau langsung paste gambar di halaman ini. File lain akan menjadi ikon baru yang langsung tampil di kanvas. Ikon berstatus Draft tidak tampil.',categories:'Kategori yang di-pin tampil sebagai tombol berwarna di kanvas (maksimal 5).',requests:'Permintaan ikon baru dan laporan gambar.',stats:'Satu orang dihitung sekali untuk tiap ikon dalam 8 jam. Kunjungan dari browser admin ini tidak dihitung.'}[V.tab];
- if(V.tab==='stats')return statsPane();
+ if(gate)return cloudLogin();if(V.tab==='stats')return statsPane();
  let h='';
  if(V.tab==='things')h=S.things.length?`<table><thead><tr><th>Image</th><th>Name</th><th class="hm">Slug</th><th class="hm">Categories</th><th class="hm">Date</th><th>Status</th></tr></thead><tbody>${S.things.filter(t=>has(t.name,t.slug,t.tags)).map(t=>`<tr data-id="${esc(t.id)}"><td><img src="${esc(src(t))}" alt="" loading="lazy"></td><td><button class="nm">${esc(t.name)}</button></td><td class="hm">${esc(t.slug)}</td><td class="hm">${esc((t.cats||[]).map(c=>catOf(c)?.name).filter(Boolean).join(', '))}</td><td class="hm">${esc(t.date)}</td><td><span class="st ${t.status==='live'?'':'draft'}">${t.status==='live'?'Live':'Draft'}</span></td></tr>`).join('')}</tbody></table>`:'<p style="color:var(--mute)">Belum ada ikon. Klik <b>New icon</b> atau <b>Import images</b> untuk mulai menambahkan.</p>';
  if(V.tab==='categories')h=S.cats.length?`<table><thead><tr><th>Name</th><th>Button label</th><th>Pinned</th><th>Icons</th></tr></thead><tbody>${S.cats.filter(c=>has(c.name)).map(c=>`<tr data-id="${esc(c.id)}"><td><button class="nm">${esc(c.name)}</button></td><td>${esc(c.pill)}</td><td>${c.pinned?'Yes':'No'}</td><td>${S.things.filter(t=>(t.cats||[]).includes(c.id)).length}</td></tr>`).join('')}</tbody></table>`:'<p style="color:var(--mute)">Belum ada kategori.</p>';
@@ -239,21 +239,21 @@ function table(){
 cms.addEventListener('click',async e=>{
  const c=e.target.closest('button,tr');if(!c)return;
  if('x'in c.dataset)return go('');
- if(c.dataset.tab){V.tab=c.dataset.tab;V.q=$('#cmsq').value='';return table()}
+ if(c.dataset.tab){V.tab=c.dataset.tab;V.q=$('#cmsq').value='';if(V.tab==='requests')loadRequests();return table()}
  if('new'in c.dataset)return open(null);
  if(c.dataset.days){ST.days=+c.dataset.days;return loadStats()}
  if('reload'in c.dataset)return loadStats();
- if('stoff'in c.dataset){stats.disconnect();ST.data=null;return table()}
+ if('stoff'in c.dataset){cloud.signOut();ST.data=null;S.requests=[];return table()}
  if(c.dataset.done){
   if(backendMode==='local'){
    const r=S.requests.find(x=>x.id===c.dataset.done);if(!r)return;
-   try{await db.doc('requests/'+r.id).update({done:!r.done})}catch(x){toast(why(x))}
+   try{if(cloud){await cloud.setDone(r.id,!r.done);await loadRequests()}else await db.doc('requests/'+r.id).update({done:!r.done})}catch(x){toast(why(x))}
    return;
   }
   const [who,i]=c.dataset.done.split('/');try{const ref=db.doc('requests/'+who),items=(await ref.get()).data().items.map((r,k)=>k==i?{...r,done:!r.done}:r);await ref.update({items})}catch(x){toast(why(x))}return;
  }
  if(c.dataset.delreq){
-  try{await db.doc('requests/'+c.dataset.delreq).delete();toast('Permintaan dihapus')}catch(x){toast(why(x))}
+  try{if(cloud){await cloud.removeRequest(c.dataset.delreq);await loadRequests()}else await db.doc('requests/'+c.dataset.delreq).delete();toast('Permintaan dihapus')}catch(x){toast(why(x))}
   return;
  }
  const id=e.target.closest('tr')?.dataset.id;if(id)open(id);
