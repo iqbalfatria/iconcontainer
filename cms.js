@@ -11,7 +11,7 @@ const eyeOffSvg='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.9 4.2A1
 const why=e=>{
  const c=e?.code||'';
  if(c==='quota_exceeded')return 'Penyimpanan browser penuh.';
- if(c==='unsupported_type'||c==='file_too_large'||c==='auth/invalid-username'||c==='auth/weak-password'||c==='auth/too-many-requests'||c==='auth/wrong-password'||c==='auth/invalid-credential')return e.message;
+ if(c==='unsupported_type'||c==='file_too_large'||c==='auth/invalid-username'||c==='auth/weak-password'||c==='auth/too-many-requests'||c==='auth/wrong-password'||c==='github'||c==='auth/invalid-credential')return e.message;
  return 'Tidak bisa menyimpan perubahan. Coba lagi.';
 };
 
@@ -124,6 +124,29 @@ function renderLogin(){
  setTimeout(()=>un?.focus(),30);
 }
 
+/* publish to GitHub: every saved change goes out by itself a few seconds later */
+let pubT=0,pubBusy=false,pubAgain=false,pubMsg='';
+function pubUi(m){if(m!==undefined)pubMsg=m;const b=$('#cmspub'),s=$('#pubstate');if(!b||!s)return;const on=publisher.connected();b.textContent=on?'Publikasikan':'Hubungkan GitHub';b.disabled=pubBusy;
+ s.textContent=on?(pubMsg||'Terhubung ke GitHub. Perubahan ikon Live terpublikasi otomatis.'):'Mode Lokal: perubahan hanya ada di browser ini. Hubungkan GitHub supaya ikon Live otomatis terlihat semua pengunjung, atau pakai Export ZIP. Ikon Draft tidak ikut dipublikasikan.';$('#cmsdis').hidden=!on}
+function queuePublish(){if(!publisher?.connected())return;clearTimeout(pubT);pubT=setTimeout(publishNow,4000);pubUi('Perubahan akan dipublikasikan sebentar lagi…')}
+async function publishNow(){clearTimeout(pubT);pubT=0;if(pubBusy){pubAgain=true;return}pubBusy=true;pubUi('Mempublikasikan ke GitHub…');let m;
+ try{const r=await publisher.publish();m=(r.changed?'Terkirim ke GitHub. Pengunjung melihatnya dalam sekitar 1–2 menit.':'Semua ikon Live sudah terpublikasi.')+(r.skipped?` ${r.skipped} gambar dari thiings.co tidak dikirim karena lisensinya. Kalau itu gambarmu sendiri, kosongkan Source link ikonnya.`:'')}
+ catch(e){m='Belum terpublikasi: '+(e?.code==='github'?e.message:'terjadi kesalahan. Klik Publikasikan untuk mencoba lagi.')}
+ pubBusy=false;pubUi(m);if(pubAgain){pubAgain=false;queuePublish()}}
+addEventListener('beforeunload',e=>{if(pubT||pubBusy)e.preventDefault()});
+function openGithubDialog(){
+ show($('#modal'),head('Hubungkan GitHub')+`<div class="db"><form id="ghf" novalidate>
+  <p>Setelah terhubung, semua ikon <b>Live</b> di browser ini langsung dipublikasikan, begitu juga setiap perubahan berikutnya.</p>
+  <ol style="margin:12px 0 12px 20px"><li>Buka <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">halaman token GitHub</a>.</li><li>Repository access: <b>Only select repositories</b>, pilih <b>iconcontainer</b> saja.</li><li>Permissions: <b>Contents</b>, pilih <b>Read and write</b>.</li><li>Beri masa berlaku, buat tokennya, lalu tempel di bawah.</li></ol>
+  <label class="f">Token GitHub<input id="ghtok" type="password" autocomplete="off" placeholder="github_pat_…" required></label>
+  <label class="f">Password admin<input id="ghpw" type="password" autocomplete="current-password" required><small>Dipakai untuk mengenkripsi token di browser ini.</small></label>
+  <p class="err" id="gherr" role="alert" hidden></p>
+  <div class="auth-actions"><button class="black" type="submit">Hubungkan</button><button class="ghost" type="button" data-close>Batal</button></div></form></div>`);
+ $('#ghf').onsubmit=async e=>{e.preventDefault();const er=$('#gherr'),b=$('#ghf .black'),t=$('#ghtok').value.trim();er.hidden=true;
+  if(!t){er.textContent='Tempel token GitHub dulu.';er.hidden=false;return}
+  b.disabled=true;try{await publisher.connect(t,$('#ghpw').value);$('#modal').close();publishNow()}catch(x){er.textContent=why(x);er.hidden=false;b.disabled=false}};
+}
+
 function openAccountDialog(){
  const curName=authUser?.username||authUser?.email||'';
  show($('#modal'),head('Pengaturan Akun Admin')+`<div class="db"><form id="accf" novalidate>
@@ -159,13 +182,14 @@ window.renderCms=()=>{
   built=true;
   const uname=backendMode==='local'?(authUser?.username||authUser?.email||''):'';
   const hdrExtra=backendMode==='local'
-   ?`${uname?`<span class="cms-user" title="${esc(uname)}">${esc(uname)}</span>`:''}<button class="ghost" id="cmsexp" type="button">Export ZIP</button><button class="ghost" id="cmsacc" type="button">Akun</button><button class="ghost" id="cmsout" type="button">Keluar</button>`
+   ?`${uname?`<span class="cms-user" title="${esc(uname)}">${esc(uname)}</span>`:''}<button class="black" id="cmspub" type="button" style="height:40px"></button><button class="ghost" id="cmsexp" type="button">Export ZIP</button><button class="ghost" id="cmsacc" type="button">Akun</button><button class="ghost" id="cmsout" type="button">Keluar</button>`
    :'<claude-share></claude-share>';
-  cms.innerHTML=`<header class="ch"><h1>IconContainer CMS</h1><div class="cms-actions">${hdrExtra}<button class="ghost" data-x>Lihat situs</button></div></header><nav class="side" aria-label="Collections"></nav><div class="pane">${backendMode==='local'?'<div class="local-banner">Mode Lokal: perubahan &amp; gambar tersimpan di browser ini. Klik <b>Export ZIP</b> untuk mengunduh <code>content.json</code> + folder <code>img/</code> dan push ke GitHub agar terlihat semua pengunjung. Ikon Draft tidak ikut di-export dan hanya ada di browser ini.</div>':''}<div class="bar2"><input class="find" id="cmsq" type="search" aria-label="Search this collection" placeholder="Search"><label class="ghost" id="implab" style="cursor:pointer">Import images<input id="imp" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden></label><button class="black" data-new></button></div><p id="hint" style="color:var(--mute);margin-bottom:12px"></p><div id="tbl"></div></div>`;
+  cms.innerHTML=`<header class="ch"><h1>IconContainer CMS</h1><div class="cms-actions">${hdrExtra}<button class="ghost" data-x>Lihat situs</button></div></header><nav class="side" aria-label="Collections"></nav><div class="pane">${backendMode==='local'?'<div class="local-banner"><span id="pubstate" role="status"></span> <button type="button" class="link-btn" id="cmsdis" hidden>Putuskan</button></div>':''}<div class="bar2"><input class="find" id="cmsq" type="search" aria-label="Search this collection" placeholder="Search"><label class="ghost" id="implab" style="cursor:pointer">Import images<input id="imp" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden></label><button class="black" data-new></button></div><p id="hint" style="color:var(--mute);margin-bottom:12px"></p><div id="tbl"></div></div>`;
   $('#cmsq').oninput=e=>{V.q=e.target.value;table()};
   $('#imp').onchange=e=>{const f=[...e.target.files];e.target.value='';bulk(f)};
   $('#cmsout')?.addEventListener('click',async()=>{await authApi?.signOut();built=false;toast('Berhasil keluar')});
   $('#cmsacc')?.addEventListener('click',openAccountDialog);
+  if(backendMode==='local'){$('#cmspub').onclick=()=>publisher.connected()?publishNow():openGithubDialog();$('#cmsdis').onclick=()=>{clearTimeout(pubT);pubT=0;publisher.disconnect();pubUi('');toast('GitHub diputuskan')};pubUi()}
   $('#cmsexp')?.addEventListener('click',async e=>{
    const b=e.currentTarget;b.disabled=true;b.textContent='Menyiapkan…';
    try{
@@ -226,7 +250,7 @@ function open(id,saved){
   $('#efile').onchange=e=>take(e.target.files[0]);drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');if(assets)take(e.dataTransfer.files[0])}}
  $('#edf').onsubmit=e=>{e.preventDefault();save2()};
  if(o){let armed=false;$('#edel').onclick=async e=>{if(!armed){armed=true;e.target.textContent='Delete for good?';setTimeout(()=>{armed=false;if(e.target.isConnected)e.target.textContent='Delete'},4000);return}
-  try{await db.doc((isT?'things/':'categories/')+id).delete();if(isT)tidy(o.image,o.imagePath,id);ed.close();toast('Deleted')}catch(x){toast(why(x))}}}
+  try{await db.doc((isT?'things/':'categories/')+id).delete();if(isT)tidy(o.image,o.imagePath,id);ed.close();toast('Deleted');queuePublish()}catch(x){toast(why(x))}}}
 }
 
 const vals=()=>edit.isT?{name:$('#ename').value.trim(),slug:$('#eslug').value,description:$('#edesc').value.trim(),tags:$('#etags').value,date:$('#edate').value,status:$('#estatus').value,source:$('#esrc').value.trim(),cats:[...ed.querySelectorAll('[name=cat]:checked')].map(x=>x.value),image:edit.image,imagePath:edit.imagePath||''}:{name:$('#ename').value.trim(),pill:$('#epill').value.trim(),pinned:$('#epin').checked};
@@ -261,7 +285,7 @@ async function save2(){
    await col.add(v);
   }
   if(edit.isT&&edit.id&&edit.file)tidy(old,oldPath,edit.id);
-  ed.close();toast(saving?'Saved, '+saving:'Saved');
+  ed.close();toast(saving?'Saved, '+saving:'Saved');queuePublish();
  }catch(x){no(why(x))}
 }
 
@@ -276,7 +300,7 @@ async function bulk(files){
    else{const n=s.replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase());await db.collection('things').add({name:n,slug:s,image:a.id,imagePath:a.path||'',cats:[],tags:[],description:'',source:'',date:today(),status:'live',order:--ord});add++}
   }catch{bad++}
  }
- toast(`${rep} replaced, ${add} new ${add===1?'icon':'icons'}${bad?`, ${bad} failed`:''}${after<before?', '+shrunk(before,after):''}`);
+ toast(`${rep} replaced, ${add} new ${add===1?'icon':'icons'}${bad?`, ${bad} failed`:''}${after<before?', '+shrunk(before,after):''}`);if(rep+add)queuePublish();
 }
 
 // keep an open editor's typing when a new version reloads the page

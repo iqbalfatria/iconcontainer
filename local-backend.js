@@ -10,6 +10,13 @@
   const FAIL_KEY = 'ic_admin_fails_v1';
   const SEED_KEY = 'ic_local_seeded_v1';
   const BASE_KEY = 'ic_published_base_v1';
+  const PENDING_KEY = 'ic_publish_pending_v1';
+  const PENDING_MS = 10 * 60 * 1000;
+  const POLL_MS = 60 * 1000; // seberapa sering halaman mengecek ikon baru
+  const GH_KEY = 'ic_github_v1'; // token GitHub, terenkripsi dengan password admin
+  const GH_SESSION = 'ic_github_session_v1'; // token yang sudah dibuka, hanya selama tab ini login
+  const GH_API = 'https://api.github.com/repos/iqbalfatria/iconcontainer';
+  const GH_BRANCH = 'main';
   const DB_NAME = 'iconcontainer_local_db';
   const DB_VER = 1;
   const STORES = ['things', 'categories', 'requests', 'assets'];
@@ -142,6 +149,8 @@
   const putOne = (idb, store, val) => txOp(idb, store, 'readwrite', (os) => os.put(val));
   const delOne = (idb, store, id) => txOp(idb, store, 'readwrite', (os) => os.delete(id));
 
+  const digest = async (x) => toHex(await crypto.subtle.digest('SHA-256', typeof x === 'string' ? new TextEncoder().encode(x) : x));
+  const plain = ({ imagePath, ...r }) => (imagePath ? { ...r, imagePath } : r);
   const withId = (r) => ({ ...r, id: String(r.id || r.slug || safeSlug(r.name)) });
   // Bentuk JSON dengan urutan key tetap, untuk membandingkan isi dua entri
   const stable = (v) =>
@@ -155,15 +164,31 @@
   // - Browser pengunjung (tanpa akun admin): isinya selalu mengikuti content.json.
   // - Browser admin: hanya entri yang belum diubah di CMS yang ikut diperbarui. Entri yang
   //   diubah, ditambah, atau dihapus di CMS dibiarkan. Acuannya content.json terakhir (BASE_KEY).
+  // Mengembalikan true kalau content.json berubah sejak terakhir dibaca.
+  let lastText = null;
   async function syncPublished(idb) {
-    let data;
+    let text, data;
     try {
       const res = await fetch('content.json', { cache: 'no-cache' });
-      if (!res.ok) return;
-      data = await res.json();
+      if (!res.ok) return false;
+      text = await res.text();
+      if (text === lastText) return false;
+      data = JSON.parse(text);
     } catch {
-      return; // pakai data yang sudah tersimpan
+      return false; // pakai data yang sudah tersimpan
     }
+    // Baru saja publish dari browser ini: abaikan versi lama sampai deploy GitHub Pages selesai
+    const pending = readJson(localStorage, PENDING_KEY);
+    if (pending) {
+      if ((await digest(text)) !== pending.hash && Date.now() - pending.at < PENDING_MS) return false;
+      localStorage.removeItem(PENDING_KEY);
+    }
+    await mergePublished(idb, data);
+    lastText = text;
+    return true;
+  }
+
+  async function mergePublished(idb, data) {
     const isAdminBrowser = !!localStorage.getItem(AUTH_KEY);
     const next = { things: (data.things || []).map(withId), categories: (data.categories || []).map(withId) };
     let base = readJson(localStorage, BASE_KEY);
@@ -187,7 +212,7 @@
           const local = new Map(req.result.map((r) => [r.id, r]));
           const old = new Map(((base && base[name]) || []).map((r) => [r.id, r]));
           const pub = new Map(next[name].map((r) => [r.id, r]));
-          const untouched = (id) => local.has(id) && old.has(id) && stable(local.get(id)) === stable(old.get(id));
+          const untouched = (id) => local.has(id) && old.has(id) && stable(plain(local.get(id))) === stable(plain(old.get(id)));
           for (const [id, r] of pub) if (untouched(id) || (!local.has(id) && !old.has(id))) os.put(r);
           for (const id of old.keys()) if (!pub.has(id) && untouched(id) && local.get(id).status !== 'draft') os.delete(id);
         };
@@ -200,6 +225,62 @@
       // localStorage penuh: acuan lama tetap dipakai
     }
   }
+
+  /* ---------- publikasi otomatis ke GitHub ---------- */
+  async function tokenKey(password, salt) {
+    const raw = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt: fromHex(salt), iterations: PBKDF2_ITERS, hash: 'SHA-256' },
+      raw, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']
+    );
+  }
+  async function lockToken(token, password) {
+    const salt = randHex(16), iv = randHex(12);
+    const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: fromHex(iv) }, await tokenKey(password, salt), new TextEncoder().encode(token));
+    writeJson(localStorage, GH_KEY, { salt, iv, data: toHex(data) });
+    sessionStorage.setItem(GH_SESSION, token);
+  }
+  async function unlockToken(password) {
+    const rec = readJson(localStorage, GH_KEY);
+    if (!rec) return;
+    try {
+      const out = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromHex(rec.iv) }, await tokenKey(password, rec.salt), fromHex(rec.data));
+      sessionStorage.setItem(GH_SESSION, new TextDecoder().decode(out));
+    } catch {
+      localStorage.removeItem(GH_KEY); // tidak bisa dibuka lagi: minta token baru
+    }
+  }
+
+  async function gh(path, { token = sessionStorage.getItem(GH_SESSION), body, method = body ? 'POST' : 'GET', raw = false } = {}) {
+    let res;
+    try {
+      res = await fetch(GH_API + path, {
+        method,
+        cache: 'no-store',
+        headers: { Authorization: `Bearer ${token}`, Accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json' },
+        body: body && JSON.stringify(body)
+      });
+    } catch {
+      throw fail('github', 'GitHub tidak bisa dihubungi. Cek koneksi internet.');
+    }
+    if (res.ok) return raw ? res.text() : res.json();
+    const e = fail('github', {
+      401: 'Token GitHub salah atau sudah kedaluwarsa. Hubungkan ulang dengan token baru.',
+      403: 'Token GitHub tidak punya izin menulis. Beri izin Contents: Read and write.',
+      404: 'Token GitHub tidak punya akses ke repo ini.'
+    }[res.status] || `GitHub menolak permintaan (${res.status}).`);
+    e.status = res.status;
+    throw e;
+  }
+  const toBase64 = (blob) =>
+    new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(fr.result.split(',')[1]);
+      fr.onerror = () => reject(fr.error);
+      fr.readAsDataURL(blob);
+    });
+  // Lisensi thiings.co melarang file ikonnya dibagikan ulang, sedangkan repo ini publik
+  const noShare = (t) => /^https:\/\/([\w-]+\.)*thiings\.co(\/|$)/.test(t.source || '');
 
   let backendPromise = null;
 
@@ -300,6 +381,113 @@
         }
       };
 
+      // Isi yang dipublikasikan: semua ikon Live beserta gambarnya
+      async function collect(skipImage = () => false) {
+        const byOrder = (a, b) => (a.order ?? 1e9) - (b.order ?? 1e9);
+        const all = await getAll(idb, 'things');
+        const live = all.filter((t) => t.status === 'live').sort(byOrder); // draft tidak boleh ikut terpublikasi
+        const files = [], things = [];
+        let skipped = 0;
+        for (const t of live) {
+          const { imagePath, ...rest } = t;
+          if (/^blob:/.test(rest.image || '')) rest.image = '';
+          const rec = imagePath && imagePath.startsWith('local:') ? await getOne(idb, 'assets', imagePath) : null;
+          if (rec?.blob && skipImage(t)) {
+            rest.image = '';
+            skipped++;
+          } else if (rec?.blob) {
+            // Nama file memuat hash isinya, supaya gambar yang diganti tidak tertahan cache browser
+            const hash = (await digest(await rec.blob.arrayBuffer())).slice(0, 8);
+            rest.image = `img/${safeSlug(t.slug || t.name)}-${hash}.${extFromType(rec.type || rec.blob.type)}`;
+            files.push({ path: rest.image, blob: rec.blob });
+          }
+          things.push(rest);
+        }
+        const categories = (await getAll(idb, 'categories')).sort(byOrder);
+        return { text: JSON.stringify({ things, categories }, null, 2) + '\n', files, drafts: all.length - live.length, skipped };
+      }
+
+      async function publishOnce() {
+        const head = (await gh(`/git/ref/heads/${GH_BRANCH}`)).object.sha;
+        const baseTree = (await gh(`/git/commits/${head}`)).tree.sha;
+        const remoteText = await gh(`/contents/content.json?ref=${head}`, { raw: true });
+        const remote = JSON.parse(remoteText);
+        await mergePublished(idb, remote); // ambil dulu perubahan di GitHub yang belum ada di sini
+        const { text, files, skipped } = await collect(noShare);
+        const done = async (changed) => {
+          const d = JSON.parse(text);
+          writeJson(localStorage, BASE_KEY, { things: d.things.map(withId), categories: d.categories.map(withId) });
+          if (changed) writeJson(localStorage, PENDING_KEY, { hash: await digest(text), at: Date.now() });
+          await Promise.all([emit('things'), emit('categories')]);
+          return { changed, skipped };
+        };
+        if (text === remoteText) return done(false);
+        const was = new Set((remote.things || []).map((t) => t.image).filter((p) => /^img\/[\w-]+\.\w+$/.test(p || '')));
+        const now = new Set(JSON.parse(text).things.map((t) => t.image));
+        const tree = [{ path: 'content.json', mode: '100644', type: 'blob', content: text }];
+        for (const f of files) {
+          if (was.has(f.path)) continue;
+          const blob = await gh('/git/blobs', { body: { content: await toBase64(f.blob), encoding: 'base64' } });
+          tree.push({ path: f.path, mode: '100644', type: 'blob', sha: blob.sha });
+        }
+        const old = [...was].filter((p) => !now.has(p));
+        if (old.length) {
+          const full = await gh(`/git/trees/${baseTree}?recursive=1`);
+          const exists = new Set(full.tree.map((x) => x.path));
+          for (const p of old) if (exists.has(p)) tree.push({ path: p, mode: '100644', type: 'blob', sha: null });
+        }
+        const newTree = await gh('/git/trees', { body: { base_tree: baseTree, tree } });
+        const commit = await gh('/git/commits', { body: { message: 'Update icons from the CMS', tree: newTree.sha, parents: [head] } });
+        await gh(`/git/refs/heads/${GH_BRANCH}`, { method: 'PATCH', body: { sha: commit.sha, force: false } });
+        return done(true);
+      }
+
+      const publisher = {
+        configured: () => !!localStorage.getItem(GH_KEY),
+        connected: () => !!getSessionUser() && !!sessionStorage.getItem(GH_SESSION),
+        connect: async (token, password) => {
+          const rec = getAuthRecord();
+          if (!rec || !safeEqual(await deriveHash(password, rec.salt, rec.iterations), rec.hash)) {
+            throw fail('auth/wrong-password', 'Password admin salah.');
+          }
+          await gh(`/git/ref/heads/${GH_BRANCH}`, { token });
+          await lockToken(token, password);
+        },
+        disconnect: () => {
+          localStorage.removeItem(GH_KEY);
+          sessionStorage.removeItem(GH_SESSION);
+        },
+        publish: async () => {
+          try {
+            return await publishOnce();
+          } catch (e) {
+            if (e.status !== 422 && e.status !== 409) throw e;
+            return publishOnce(); // main bergerak di tengah jalan: ulangi dari versi terbaru
+          }
+        }
+      };
+
+      // Cek content.json secara berkala dan saat tab dibuka kembali, lalu tampilkan ikon baru
+      const updateListeners = new Set();
+      let checking = false;
+      async function check() {
+        if (checking || document.hidden) return;
+        checking = true;
+        try {
+          const before = new Set((await getAll(idb, 'things')).map((t) => t.id));
+          if (await syncPublished(idb)) {
+            const added = (await getAll(idb, 'things')).filter((t) => t.status === 'live' && !before.has(t.id)).length;
+            await Promise.all([emit('categories'), emit('things')]);
+            updateListeners.forEach((cb) => cb(added));
+          }
+        } catch {
+          // coba lagi di pengecekan berikutnya
+        }
+        checking = false;
+      }
+      setInterval(check, POLL_MS);
+      document.addEventListener('visibilitychange', check);
+
       const assets = {
         upload: async (file, hintSlug) => {
           if (!file || !ALLOWED_TYPES.includes(file.type)) {
@@ -339,26 +527,10 @@
             });
           }
           const zip = new JSZip();
-          const all = await getAll(idb, 'things');
-          const things = all.filter((t) => t.status === 'live'); // draft tidak boleh ikut terpublikasi
-          const categories = await getAll(idb, 'categories');
-          const cleanThings = [];
-          for (const t of things.sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9))) {
-            const { imagePath, ...rest } = t;
-            if (imagePath && imagePath.startsWith('local:')) {
-              const rec = await getOne(idb, 'assets', imagePath);
-              if (rec?.blob) {
-                const ext = extFromType(rec.type || rec.blob.type);
-                const fname = `${safeSlug(t.slug || t.name)}.${ext}`;
-                zip.file(`img/${fname}`, rec.blob);
-                rest.image = `img/${fname}`;
-              }
-            }
-            cleanThings.push(rest);
-          }
-          const cleanCats = categories.sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9));
-          zip.file('content.json', JSON.stringify({ things: cleanThings, categories: cleanCats }, null, 2) + '\n');
-          return { blob: await zip.generateAsync({ type: 'blob' }), drafts: all.length - things.length };
+          const { text, files, drafts } = await collect();
+          for (const f of files) zip.file(f.path, f.blob);
+          zip.file('content.json', text);
+          return { blob: await zip.generateAsync({ type: 'blob' }), drafts };
         }
       };
 
@@ -458,6 +630,7 @@
             const stronger = await deriveHash(String(password), salt, PBKDF2_ITERS);
             writeJson(localStorage, AUTH_KEY, { username: rec.username, salt, hash: stronger, iterations: PBKDF2_ITERS });
           }
+          await unlockToken(String(password));
           writeJson(sessionStorage, SESSION_KEY, { username: rec.username, token: randHex(16) });
           notifyAuth();
           return getSessionUser();
@@ -483,6 +656,11 @@
             throw e;
           }
           const nextPass = newPassword || currentPassword;
+          if (localStorage.getItem(GH_KEY)) {
+            if (!sessionStorage.getItem(GH_SESSION)) await unlockToken(currentPassword);
+            const token = sessionStorage.getItem(GH_SESSION);
+            if (token) await lockToken(token, nextPass);
+          }
           const salt = randHex(16);
           const hash = await deriveHash(nextPass, salt, PBKDF2_ITERS);
           writeJson(localStorage, AUTH_KEY, { username: uname, salt, hash, iterations: PBKDF2_ITERS });
@@ -492,6 +670,7 @@
         },
         signOut: async () => {
           sessionStorage.removeItem(SESSION_KEY);
+          sessionStorage.removeItem(GH_SESSION);
           notifyAuth();
         }
       };
@@ -502,7 +681,7 @@
         canEdit: async () => !!getSessionUser()
       };
 
-      return { mode: 'local', db, assets, user, auth };
+      return { mode: 'local', db, assets, user, auth, publisher, onUpdate: (cb) => updateListeners.add(cb) };
     })();
 
     return backendPromise;

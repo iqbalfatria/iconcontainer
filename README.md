@@ -39,6 +39,15 @@ Halaman admin tersedia di **`#admin`** (atau **`#cms`**) dan disembunyikan dari 
 
 > **Catatan keamanan & keterbatasan situs statis:** Karena GitHub Pages tidak memiliki server backend, autentikasi lokal hanya mengunci tampilan UI di browser tersebut (bukan keamanan server-side) dan data baru tersimpan secara lokal sampai di-export & di-push ke GitHub. Jika nantinya membutuhkan keamanan server penuh dan sinkronisasi multi-pengguna otomatis, gunakan backend dengan autentikasi server.
 
+## Publikasi dan pembaruan otomatis
+
+- **Admin:** klik **Hubungkan GitHub** di CMS dan masukkan fine-grained token yang hanya punya akses ke repo ini dengan izin **Contents: Read and write**. Setelah itu setiap perubahan ikon Live dan kategori otomatis menjadi commit di `main`, lalu GitHub Pages men-deploy-nya. Token disimpan terenkripsi (AES-GCM) dengan password admin dan hanya dibuka selama login. Jangan pernah menaruh token di kode.
+- **Pengunjung:** halaman mengecek `content.json` setiap 60 detik dan saat tab dibuka kembali, lalu menampilkan ikon baru tanpa muat ulang.
+- Gambar dengan Source link thiings.co tidak ikut dikirim, karena lisensinya melarang pembagian ulang.
+- GitHub Pages membatasi sekitar 10 build per jam, jadi upload banyak ikon sekaligus lewat **Import images**.
+
+Repo dan branch tujuan diatur di `GH_API` dan `GH_BRANCH` pada local-backend.js.
+
 ## Kompresi gambar otomatis
 
 Gambar yang di-upload lewat CMS diperkecil sampai sisi terpanjangnya 1024 piksel dan disimpan sebagai WebP kualitas 85%, langsung di browser. Transparansi tetap ada. File asli dipakai kalau hasilnya tidak lebih kecil, dan GIF atau gambar bergerak tidak diubah. Browser tanpa encoder WebP (misalnya Safari) tetap memakai PNG atau JPG. Pengaturannya `MAX_SIDE` dan `QUALITY` di local-backend.js.

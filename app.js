@@ -6,7 +6,7 @@ const I=Object.fromEntries(Object.entries({
  say:'<path d="M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>',flag:'<path d="M4 22V3h15l-3 6 3 6H4"/>',grid:'<path d="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z"/>',wand:'<path d="m3 21 12-12M15 4V2M15 14v-2M8 9h2M20 9h2M18 12l1 1M18 6l1-1"/>',ext:'<path d="M7 17 17 7M8 7h9v9"/>'
 }).map(([k,v])=>[k,`<svg viewBox="0 0 24 24" aria-hidden="true">${v}</svg>`]));
 const PIN=['#98FB98','#87CEEB','#DDA0DD','#FF9F9F','#C7E36B'];
-const S={things:[],cats:[],requests:[],q:'',cat:'all',list:[],ready:false}; let db=null,user=null,assets=null,downloads=null,canEdit=false,backendMode='static',authApi=null,authUser=null,authReady=false;
+const S={things:[],cats:[],requests:[],q:'',cat:'all',list:[],ready:false}; let db=null,user=null,assets=null,downloads=null,canEdit=false,backendMode='static',authApi=null,publisher=null,authUser=null,authReady=false;
 const live=()=>S.things.filter(t=>t.status==='live');
 const src=t=>/^img\/[\w-]+\.(png|jpe?g|webp|gif)$/.test(t.image||'')?t.image:/^blob:/.test(t.image||'')?t.image:/^[\w-]+$/.test(t.image||'')?'/_blob/'+t.image:'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><rect x="1" y="1" width="7" height="7" rx="1.5" fill="#e4e2dd"/></svg>');
 const okUrl=u=>/^https:\/\/[^\s"'<>]+$/.test(u||'')&&URL.canParse(u),readHash=()=>{try{return decodeURIComponent(location.hash.slice(1))}catch{return ''}}; // malformed links count as no link
@@ -155,7 +155,8 @@ async function start(){pills();zoomTo(ZHOME,innerWidth/2,innerHeight/2);
  const claudeDb=await use('db');
  if(!claudeDb&&window.initLocalBackend){
   const loc=await window.initLocalBackend().catch(()=>null);
-  if(loc){backendMode='local';db=loc.db;assets=loc.assets;user=loc.user;authApi=loc.auth;
+  if(loc){backendMode='local';db=loc.db;assets=loc.assets;user=loc.user;authApi=loc.auth;publisher=loc.publisher;
+   loc.onUpdate(n=>{if(n&&$('#cms').hidden)toast(n===1?'1 new icon added':n+' new icons added')});
    const got={};
    const ok=(k,s)=>{S[k]=rows(s);got[k]=true;if(got.things&&got.cats){note('');S.ready=true}refresh()};
    const bad=()=>{if(!S.ready)bundled().catch(()=>note('The icons could not be loaded.'))};
