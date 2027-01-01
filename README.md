@@ -52,8 +52,8 @@ Repo dan branch tujuan diatur di `GH_API` dan `GH_BRANCH` pada local-backend.js.
 
 Kunjungan, ikon yang dilihat, unduhan, dan pesan dari form Request disimpan di Supabase tanpa cookie, lalu tampil di tab **Analytics** dan **Requests** pada CMS. Pengunjung hanya bisa menambah catatan, hanya akun admin yang bisa membacanya. Alamat IP tidak disimpan. Browser yang punya akun admin CMS tidak ikut dihitung.
 
-1. Buat proyek di https://supabase.com, lalu buat satu user di **Authentication > Users**.
-2. Jalankan isi supabase/setup.sql di **SQL Editor**.
+1. Buat proyek di https://supabase.com, lalu buat user admin di **Authentication > Users**.
+2. Jalankan isi supabase/setup.sql di **SQL Editor**. Kalau ada lebih dari satu user, isi dulu `admin_email` di skrip itu.
 3. Isi `CLOUD_URL` dan `CLOUD_KEY` (publishable key) di app.js, lalu tambahkan alamat proyek ke `connect-src` di index.html. Jangan pernah memakai secret atau service_role key.
 
 ## Paste gambar

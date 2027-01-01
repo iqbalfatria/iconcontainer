@@ -64,8 +64,8 @@ window.initCloud = (url, key) => {
   };
 
   return {
-    track: (kind, slug = '') => call('/rest/v1/rpc/track', { body: { kind, slug }, keepalive: true }).catch(() => {}),
-    sendRequest: (kind, message, icon) => call('/rest/v1/rpc/send_request', { body: { kind, message, icon } }),
+    track: (kind, slug = '') => call('/rest/v1/rpc/ic_track', { body: { kind, slug }, keepalive: true }).catch(() => {}),
+    sendRequest: (kind, message, icon) => call('/rest/v1/rpc/ic_send_request', { body: { kind, message, icon } }),
     connected: () => !!saved(),
     signIn: async (email, password) => {
       let r;
@@ -76,7 +76,7 @@ window.initCloud = (url, key) => {
       }
       keep(r);
       try {
-        await admin('/rest/v1/rpc/stats', { body: { since: new Date().toISOString() } });
+        await admin('/rest/v1/rpc/ic_stats', { body: { since: new Date().toISOString() } });
       } catch (e) {
         forget();
         throw e.status === 404 ? fail('Database belum siap. Jalankan supabase/setup.sql dulu.') : e;
@@ -86,9 +86,9 @@ window.initCloud = (url, key) => {
       if (session) call('/auth/v1/logout?scope=local', { token: session.token }).catch(() => {});
       forget();
     },
-    stats: (since) => admin('/rest/v1/rpc/stats', { body: { since: since.toISOString() } }),
-    requests: () => admin('/rest/v1/requests?select=id,at,kind,text,icon,done&order=at.desc&limit=500', { method: 'GET' }),
-    setDone: (id, done) => admin(`/rest/v1/requests?id=eq.${+id}`, { method: 'PATCH', body: { done } }),
-    removeRequest: (id) => admin(`/rest/v1/requests?id=eq.${+id}`, { method: 'DELETE' })
+    stats: (since) => admin('/rest/v1/rpc/ic_stats', { body: { since: since.toISOString() } }),
+    requests: () => admin('/rest/v1/ic_requests?select=id,at,kind,text,icon,done&order=at.desc&limit=500', { method: 'GET' }),
+    setDone: (id, done) => admin(`/rest/v1/ic_requests?id=eq.${+id}`, { method: 'PATCH', body: { done } }),
+    removeRequest: (id) => admin(`/rest/v1/ic_requests?id=eq.${+id}`, { method: 'DELETE' })
   };
 };
