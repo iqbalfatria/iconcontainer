@@ -1,6 +1,23 @@
 {
   "things": [
     {
+      "name": "Hiace Premio",
+      "slug": "hiace-premio",
+      "description": "",
+      "tags": [],
+      "date": "2027-01-01",
+      "status": "live",
+      "source": "",
+      "cats": [
+        "vehicles",
+        "work"
+      ],
+      "image": "img/hiace-premio-a8e05090.png",
+      "order": -39,
+      "id": "0a997f99d0033cb8",
+      "thumb": "img/s/hiace-premio-a8e05090.png"
+    },
+    {
       "name": "Hiace",
       "slug": "hiace",
       "description": "",
