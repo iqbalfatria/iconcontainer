@@ -1,6 +1,22 @@
 {
   "things": [
     {
+      "name": "Police",
+      "slug": "police",
+      "description": "",
+      "tags": [],
+      "date": "2027-01-01",
+      "status": "live",
+      "source": "",
+      "cats": [
+        "professions"
+      ],
+      "image": "img/police-7ef59db2.png",
+      "order": -52,
+      "id": "17a6a7dc75c89cc6",
+      "thumb": "img/s/police-7ef59db2.png"
+    },
+    {
       "name": "Student",
       "slug": "student",
       "description": "",
