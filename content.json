@@ -1,6 +1,22 @@
 {
   "things": [
     {
+      "name": "Programmer",
+      "slug": "programmer",
+      "description": "",
+      "tags": [],
+      "date": "2027-01-01",
+      "status": "live",
+      "source": "",
+      "cats": [
+        "professions"
+      ],
+      "image": "img/programmer-7cd7686b.png",
+      "order": -44,
+      "id": "1c9606062d9d2597",
+      "thumb": "img/s/programmer-7cd7686b.png"
+    },
+    {
       "name": "Doctor",
       "slug": "doctor",
       "description": "",
