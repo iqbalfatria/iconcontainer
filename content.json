@@ -1,6 +1,21 @@
 {
   "things": [
     {
+      "name": "Cruise Ship",
+      "slug": "cruise-ship",
+      "description": "",
+      "tags": [],
+      "date": "2027-01-01",
+      "status": "live",
+      "source": "",
+      "cats": [
+        "vehicles"
+      ],
+      "image": "img/cruise-ship-c3140195.png",
+      "order": -27,
+      "id": "367752abb5f836e4"
+    },
+    {
       "name": "Ferry Ship",
       "slug": "ferry-ship",
       "description": "",
