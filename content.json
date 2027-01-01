@@ -1,6 +1,21 @@
 {
   "things": [
     {
+      "name": "Koper",
+      "slug": "koper",
+      "description": "",
+      "tags": [],
+      "date": "2027-01-01",
+      "status": "live",
+      "source": "",
+      "cats": [
+        "travel"
+      ],
+      "image": "img/koper-b0556ac8.png",
+      "order": -32,
+      "id": "321d64b38979914d"
+    },
+    {
       "name": "Scooter matic",
       "slug": "scooter-matic",
       "description": "",
