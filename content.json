@@ -1,6 +1,22 @@
 {
   "things": [
     {
+      "name": "Farmer",
+      "slug": "farmer",
+      "description": "",
+      "tags": [],
+      "date": "2027-01-01",
+      "status": "live",
+      "source": "",
+      "cats": [
+        "professions"
+      ],
+      "image": "img/farmer-b7ef5fbf.png",
+      "order": -55,
+      "id": "975ad8cf45021783",
+      "thumb": "img/s/farmer-b7ef5fbf.png"
+    },
+    {
       "name": "Archeolog",
       "slug": "archeolog",
       "description": "",
