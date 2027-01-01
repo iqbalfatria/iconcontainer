@@ -1,6 +1,23 @@
 {
   "things": [
     {
+      "name": "Hotel",
+      "slug": "hotel",
+      "description": "",
+      "tags": [],
+      "date": "2027-01-01",
+      "status": "live",
+      "source": "",
+      "cats": [
+        "work",
+        "travel"
+      ],
+      "image": "img/hotel-4f006622.png",
+      "order": -41,
+      "id": "3293bf2b92781aa8",
+      "thumb": "img/s/hotel-4f006622.png"
+    },
+    {
       "name": "Commuter line train",
       "slug": "commuter-line-train",
       "description": "",
