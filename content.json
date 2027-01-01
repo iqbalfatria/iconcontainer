@@ -1,6 +1,24 @@
 {
   "things": [
     {
+      "name": "Villa",
+      "slug": "villa",
+      "description": "",
+      "tags": [],
+      "date": "2027-01-01",
+      "status": "live",
+      "source": "",
+      "cats": [
+        "garden",
+        "everyday",
+        "travel"
+      ],
+      "image": "img/villa-c57ae215.png",
+      "order": -42,
+      "id": "31e948ebed54c3a1",
+      "thumb": "img/s/villa-c57ae215.png"
+    },
+    {
       "name": "Hotel",
       "slug": "hotel",
       "description": "",
