@@ -1,6 +1,21 @@
 {
   "things": [
     {
+      "name": "Motor cycle",
+      "slug": "motor-cycle",
+      "description": "",
+      "tags": [],
+      "date": "2027-01-01",
+      "status": "live",
+      "source": "",
+      "cats": [
+        "vehicles"
+      ],
+      "image": "img/motor-cycle-edb421c2.png",
+      "order": -30,
+      "id": "6b3e019a0d97150e"
+    },
+    {
       "name": "Cargo Ship",
       "slug": "cargo-ship",
       "description": "",
