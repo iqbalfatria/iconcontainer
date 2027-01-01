@@ -1,6 +1,22 @@
 {
   "things": [
     {
+      "name": "Designer",
+      "slug": "designer",
+      "description": "",
+      "tags": [],
+      "date": "2027-01-01",
+      "status": "live",
+      "source": "",
+      "cats": [
+        "professions"
+      ],
+      "image": "img/designer-bdd120db.png",
+      "order": -45,
+      "id": "c7a50d42da9f3ca1",
+      "thumb": "img/s/designer-bdd120db.png"
+    },
+    {
       "name": "Programmer",
       "slug": "programmer",
       "description": "",
