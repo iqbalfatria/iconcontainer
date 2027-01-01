@@ -1,6 +1,21 @@
 {
   "things": [
     {
+      "name": "Cargo Ship",
+      "slug": "cargo-ship",
+      "description": "",
+      "tags": [],
+      "date": "2027-01-01",
+      "status": "live",
+      "source": "",
+      "cats": [
+        "vehicles"
+      ],
+      "image": "img/cargo-ship-1c50bb26.png",
+      "order": -29,
+      "id": "569dd1d89d99d1df"
+    },
+    {
       "name": "Tug Boat",
       "slug": "tug-boat",
       "description": "",
