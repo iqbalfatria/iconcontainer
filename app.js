@@ -110,6 +110,8 @@ async function copy(hash){try{await navigator.clipboard.writeText((PAGE_URL||loc
 $('#shareq').onclick=()=>copy(S.cat!=='all'?'category-'+S.cat:'');
 
 /* ---------- downloads ---------- */
+// outside claude.ai there is no downloads service, so the browser saves the file itself
+const browserSave={save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000)}};
 const bytes=async t=>{const r=await fetch(src(t));if(!r.ok)throw Error('image');return r.blob()}, ext=b=>({'image/jpeg':'jpg','image/webp':'webp','image/svg+xml':'svg','image/gif':'gif'})[b.type]||'png';
 async function save(filename,data){try{await downloads.save({filename,data});toast('Saved')}catch(e){if(e?.code!=='declined')toast('The download did not go through')}}
 async function one(t){try{const b=await bytes(t);await save(t.slug+'.'+ext(b),b)}catch{toast('The image could not be loaded')}}
@@ -148,7 +150,7 @@ function watchThingsLocal(ok,bad){if(unsubThings){unsubThings();unsubThings=null
  unsubThings=q.onSnapshot(s=>ok('things',s),bad)}
 async function start(){pills();zoomTo(ZHOME,innerWidth/2,innerHeight/2);
  const use=n=>window.claude?.use?window.claude.use(n).catch(()=>null):Promise.resolve(null);
- use('downloads').then(d=>{downloads=d;$('#dlall').hidden=!(d&&own().length);if(!$('#detail').hidden)route()});
+ use('downloads').then(d=>{downloads=d||(window.claude?.use?null:browserSave);$('#dlall').hidden=!(d&&own().length);if(!$('#detail').hidden)route()});
  use('assets').then(a=>{if(a)assets=a});
  const claudeDb=await use('db');
  if(!claudeDb&&window.initLocalBackend){

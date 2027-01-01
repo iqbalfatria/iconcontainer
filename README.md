@@ -24,9 +24,9 @@ Lalu buka http://localhost:8000. Jangan buka index.html dengan klik dua kali, ka
 
 Taruh PNG di img/, lalu tambahkan satu entri di `things` pada content.json dengan meniru yang sudah ada. Nama file hanya boleh memakai huruf, angka, tanda hubung, dan garis bawah. Isi `source` dengan link asalnya kalau ikon itu buatan orang lain: kredit muncul dan tombol unduhnya hilang.
 
-## Yang hanya jalan di claude.ai
+## Tombol unduh
 
-CMS, form Request, laporan gambar, dan tombol unduh memakai layanan bawaan claude.ai (`window.claude`). Di hosting lain situs tetap tampil dari content.json, tetapi bagian itu tidak aktif. Untuk mengaktifkannya, ganti pemanggilan `use('db')`, `use('assets')`, `use('user')`, dan `use('downloads')` di fungsi `start()` pada app.js dengan backend sendiri, misalnya Supabase atau Firebase.
+Tombol **Download Image** di halaman detail dan **download all** di kanvas muncul untuk ikon tanpa `source`. Ikon dengan `source` adalah karya orang lain: kreditnya tampil dan tombol unduhnya tidak ada. Di claude.ai unduhan memakai layanan `window.claude`, di hosting lain memakai unduhan browser biasa.
 
 ## Akses Admin & Authentication (Lokal, tanpa Firebase)
 
