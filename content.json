@@ -1,6 +1,22 @@
 {
   "things": [
     {
+      "name": "Lake",
+      "slug": "lake",
+      "description": "",
+      "tags": [],
+      "date": "2027-01-01",
+      "status": "live",
+      "source": "",
+      "cats": [
+        "garden",
+        "travel"
+      ],
+      "image": "img/lake-31d59ac4.png",
+      "order": -36,
+      "id": "bdcebb54b9d7772f"
+    },
+    {
       "name": "Beach",
       "slug": "beach",
       "description": "",
