@@ -8,7 +8,10 @@
       "date": "2027-01-01",
       "status": "live",
       "source": "",
-      "cats": [],
+      "cats": [
+        "vehicles",
+        "work"
+      ],
       "image": "img/commuter-line-train-01127942.png",
       "order": -40,
       "id": "d9a14adefe9f4e7f",
